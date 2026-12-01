@@ -1,0 +1,1534 @@
+\documentclass[a4paper,11pt]{report}
+
+% ---------- кодировка, язык, шрифты ----------
+% pdfLaTeX: T2A + babel (стандартная конфигурация, например Overleaf).
+% XeLaTeX/LuaLaTeX: fontspec + шрифт с кириллицей (проверено на XeLaTeX).
+\usepackage{iftex}
+\ifPDFTeX
+% Для качественных (векторных) русских шрифтов желательно установить пакет cm-super.
+\usepackage[utf8]{inputenc}
+\usepackage{cmap}
+\usepackage[T2A]{fontenc}
+\usepackage[russian]{babel}
+\else
+\usepackage{fontspec}
+\defaultfontfeatures{Ligatures=TeX}
+\IfFontExistsTF{Liberation Serif}{%
+	\setmainfont{Liberation Serif}\setsansfont{Liberation Sans}\setmonofont{Liberation Mono}}{%
+	\IfFontExistsTF{CMU Serif}{\setmainfont{CMU Serif}\setsansfont{CMU Sans Serif}}{}}
+\AtBeginDocument{%
+	\def\contentsname{Оглавление}\def\partname{Часть}\def\chaptername{Глава}%
+	\def\appendixname{Приложение}\def\figurename{Рис.}\def\tablename{Таблица}%
+	\def\proofname{Доказательство}\def\bibname{Источники}}
+\emergencystretch=3em
+\fi
+\usepackage[expansion=false]{microtype}
+
+% ---------- геометрия ----------
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{setspace}
+\setstretch{1.08}
+
+% ---------- математика ----------
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+
+% ---------- таблицы, списки, цвета ----------
+\usepackage{booktabs,longtable,array,tabularx}
+\usepackage{enumitem}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,fit}
+\usepackage[most]{tcolorbox}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[unicode,colorlinks=true,linkcolor=NavyBlue,citecolor=NavyBlue,urlcolor=NavyBlue,
+pdftitle={Функция правдоподобия, информация, байесовская классификация и логистическая регрессия},
+pdfauthor={}]{hyperref}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}
+
+% ---------- колонтитулы ----------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\nouppercase{\leftmark}}
+\fancyhead[R]{\small\nouppercase{\rightmark}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+% ---------- оформление заголовков ----------
+\titleformat{\chapter}[display]
+{\normalfont\huge\bfseries\color{NavyBlue}}
+{\chaptertitlename\ \thechapter}{8pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{-20pt}{24pt}
+
+% ---------- математические макросы ----------
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\Var}{Var}
+\DeclareMathOperator{\Cov}{Cov}
+\DeclareMathOperator{\TV}{TV}
+\DeclareMathOperator{\diag}{diag}
+\DeclareMathOperator{\conv}{conv}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Pb}{\mathbb{P}}
+\newcommand{\T}{^{\top}}
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\ind}[1]{\mathbb{1}\!\left[#1\right]}
+\newcommand{\KL}[2]{\mathrm{KL}\!\left(#1\,\middle\|\,#2\right)}
+\newcommand{\given}{\,\middle|\,}
+\newcommand{\pr}[2]{p\!\left(#1\,\middle|\,#2\right)}   % p(x | theta)
+\newcommand{\ellb}{\bar\ell}
+
+% ---------- теоремные окружения ----------
+\theoremstyle{definition}
+\newtheorem{definition}{Определение}[chapter]
+\newtheorem{example}{Пример}[chapter]
+\theoremstyle{plain}
+\newtheorem{theorem}{Теорема}[chapter]
+\newtheorem{proposition}{Утверждение}[chapter]
+\newtheorem{lemma}{Лемма}[chapter]
+\theoremstyle{remark}
+\newtheorem{remark}{Замечание}[chapter]
+\renewcommand{\qedsymbol}{$\blacksquare$}
+
+% ---------- цветные блоки ----------
+\tcbset{enhanced,breakable,boxrule=0.5pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt,fonttitle=\bfseries}
+\newtcolorbox{intuition}{colback=Goldenrod!10,colframe=Goldenrod!70!black,title={Интуиция}}
+\newtcolorbox{keypoint}{colback=NavyBlue!6,colframe=NavyBlue!80,title={Главное}}
+\newtcolorbox{warning}{colback=BrickRed!6,colframe=BrickRed!80,title={Осторожно}}
+\newtcolorbox{selfcheck}{colback=ForestGreen!6,colframe=ForestGreen!70!black,title={Вопросы для самопроверки}}
+
+% ---------- таблица параметров ----------
+% Договорённость документа: перед каждой группой формул описан каждый параметр:
+% смысл, размерность (форма) и диапазон значений.
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newenvironment{params}[1][]{%
+	\par\medskip\noindent\textbf{Параметры\ifx\relax#1\relax\else\ (#1)\fi.}\par\smallskip
+	\small
+	\begin{longtable}{@{}>{\raggedright\arraybackslash}p{.14\textwidth}%
+			>{\raggedright\arraybackslash}p{.33\textwidth}%
+			>{\raggedright\arraybackslash}p{.19\textwidth}%
+			>{\raggedright\arraybackslash}p{.22\textwidth}@{}}
+		\toprule
+		\textbf{Обозн.} & \textbf{Смысл} & \textbf{Размерность (форма)} & \textbf{Диапазон}\\
+		\midrule\endhead
+	}{%
+		\bottomrule
+	\end{longtable}
+	\normalsize\par
+}
+
+\title{\textbf{Функция правдоподобия, информация и классификация}\\[6pt]
+	\large Максимум правдоподобия, принцип максимальной энтропии, скрытые переменные и EM,\\
+	байесовский классификатор и логистическая регрессия}
+\author{Конспект для изучения (составлен по разбору в диалоге)}
+\date{1 декабря 2026}
+
+\begin{document}
+	\maketitle
+	\tableofcontents
+	
+	% =====================================================================
+	\chapter*{Как читать этот документ}
+	\addcontentsline{toc}{chapter}{Как читать этот документ}
+	\markboth{Как читать этот документ}{Как читать этот документ}
+	
+	\section*{О чём документ и для кого}
+	
+	Документ собирает в одну связную картину всё, что разобрано в диалоге: что такое \emph{функция правдоподобия}, почему максимизация правдоподобия работает, как это связано с \emph{информацией} (энтропия, кросс-энтропия, расстояние Кульбака--Лейблера, информация Фишера), какое распределение выбирать, когда известны только средние значения (\emph{принцип максимальной энтропии}), как устроены \emph{скрытые переменные} и алгоритм \emph{EM}, и, наконец, как всё это работает в двух классических методах классификации: \emph{байесовском классификаторе} и \emph{логистической регрессии}.
+	
+	Документ рассчитан на читателя с базовой математикой (производные, интегралы, матрицы, элементарная теория вероятностей). Все нетривиальные утверждения либо доказаны, либо явно помечены как приведённые без доказательства со ссылкой на источник.
+	
+	\section*{Структура: одна идея, четыре следствия}
+	
+	Центральная идея: \textbf{выбирать модель так, чтобы наблюдаемые данные были как можно менее удивительными}, то есть максимизировать правдоподобие. Всё остальное --- её следствия или частные случаи:
+	
+	\begin{enumerate}[label=\textbf{Часть \Roman*.},leftmargin=*,itemsep=3pt]
+		\item \textbf{Правдоподобие} (гл.~1--4): определение, почему метод работает, связь с информацией, принцип максимальной энтропии.
+		\item \textbf{Скрытые переменные} (гл.~5--6): когда не всё наблюдается, как правдоподобие меняется и как его максимизировать (EM).
+		\item \textbf{Классификация} (гл.~7--9): байесовский классификатор (генеративный подход), логистическая регрессия (дискриминативный подход) и их сравнение.
+		\item \textbf{Сводка} (гл.~10): карта связей между понятиями, частые вопросы, список обозначений, литература.
+	\end{enumerate}
+	
+	\begin{figure}[h]
+		\centering
+		\begin{tikzpicture}[
+			node distance=9mm and 12mm,
+			box/.style={draw=NavyBlue!80,fill=NavyBlue!6,rounded corners=2pt,align=center,minimum height=9mm,text width=33mm,font=\small},
+			boxg/.style={draw=ForestGreen!70!black,fill=ForestGreen!8,rounded corners=2pt,align=center,minimum height=9mm,text width=33mm,font=\small},
+			boxo/.style={draw=Goldenrod!80!black,fill=Goldenrod!12,rounded corners=2pt,align=center,minimum height=9mm,text width=33mm,font=\small},
+			arr/.style={-{Latex[length=2.2mm]},thick,gray!70!black},
+			lab/.style={font=\scriptsize,gray!50!black,align=center}]
+			\node[box] (L) {Функция правдоподобия $L(\theta)$\\ (гл.~1)};
+			\node[box,right=of L] (C) {Состоятельность ОМП\\ (гл.~2)};
+			\node[box,right=of C] (I) {Информация: $H$, $\mathrm{KL}$, Фишер\\ (гл.~3)};
+			\node[box,below=of I] (M) {Максимум энтропии\\ (гл.~4)};
+			\node[boxo,below=of L] (Z) {Скрытые переменные\\ (гл.~5)};
+			\node[boxo,below=of C] (E) {Алгоритм EM\\ (гл.~6)};
+			\node[boxg,below=of Z] (B) {Байесовский классификатор\\ (гл.~7)};
+			\node[boxg,below=of E] (G) {Логистическая регрессия\\ (гл.~8)};
+			\node[boxg,below=of M] (S) {Сравнение подходов\\ (гл.~9)};
+			\draw[arr] (L) -- (C);
+			\draw[arr] (C) -- (I);
+			\draw[arr] (I) -- (M);
+			\draw[arr] (L) -- (Z);
+			\draw[arr] (Z) -- (E);
+			\draw[arr] (Z) -- (B);
+			\draw[arr] (E) -- (B);
+			\draw[arr] (M) -- (G);
+			\draw[arr] (B) -- (S);
+			\draw[arr] (G) -- (S);
+			\draw[arr] (I) -- (E);
+		\end{tikzpicture}
+		\caption{Логика документа. Синие блоки --- теория правдоподобия, жёлтые --- скрытые переменные, зелёные --- классификация. Стрелка означает «используется в».}
+	\end{figure}
+	
+	\section*{Договорённости об оформлении}
+	
+	\paragraph{Таблицы параметров.} Перед каждой группой формул стоит таблица, где для каждого параметра указаны: \emph{смысл}, \emph{размерность (форма)} (скаляр, вектор $d\times 1$, матрица $m\times m$ и т.\,д.) и \emph{диапазон допустимых значений}. Если параметр уже определён раньше и не менялся, таблица его не повторяет (полный список обозначений см.\ в приложении~\ref{app:notation}).
+	
+	\paragraph{Единое обозначение распределений.} $p(x\mid\theta)$ означает \emph{вероятность} (если $x$ дискретна, тогда $\sum_x p=1$) или \emph{плотность} (если $x$ непрерывна, тогда $\int p\,dx=1$). Различие в записи появляется только там, где оно существенно (суммы вместо интегралов). Истинное распределение данных обозначается $p_0(x)=p(x\mid\theta_0)$ (в диалоге оно же $p_1$ или $f_0$).
+	
+	\paragraph{Блоки.} \emph{Интуиция} --- неформальное объяснение. \emph{Главное} --- итог раздела. \emph{Осторожно} --- типичные ошибки и оговорки. \emph{Вопросы для самопроверки} --- для закрепления.
+	
+	\paragraph{Важная оговорка о слове «байесовский».} Оно имеет два разных смысла: (а) \emph{байесовский классификатор} --- правило выбора класса с минимальным риском (гл.~7); (б) \emph{байесовский вывод} --- оценка параметров через апостериорное распределение $p(\theta\mid\mathcal{D})\propto L(\theta)\,p(\theta)$ (разд.~\ref{sec:bayes-inference}). Это разные вещи, хотя обе используют формулу Байеса.
+	
+	% =====================================================================
+	\part{Правдоподобие}
+	
+	\chapter{Что такое функция правдоподобия}\label{ch:lik}
+	
+	\section{Постановка задачи статистического вывода}
+	
+	Есть модель мира: семейство распределений $\{p(x\mid\theta)\}_{\theta\in\Theta}$, индексированное неизвестным параметром $\theta$. И есть данные --- выборка $\mathcal{D}=\{x_1,\dots,x_N\}$. Вопрос: \emph{какое $\theta$ лучше всего согласуется с данными?}
+	
+	\begin{params}[гл.~\ref{ch:lik}]
+		$\theta$ & вектор параметров модели & $d\times 1$ & $\theta\in\Theta\subseteq\R^d$ (например, $\sigma>0$, $p\in[0,1]$)\\
+		$N$ & число наблюдений & скаляр & $N\in\N$, $N\ge 1$\\
+		$x_i$ & $i$-е наблюдение, $i=1,\dots,N$ & $m\times 1$ & дискретный случай $x_i\in\mathcal{X}$ (счётное), непрерывный $x_i\in\R^m$\\
+		$\mathcal{D}$ & выборка $\{x_1,\dots,x_N\}$ & $N\times m$ & наблюдения i.i.d.\ (независимы, одинаково распределены)\\
+		$p(x\mid\theta)$ & вероятность (дискр.) или плотность (непр.) наблюдения $x$ & скаляр; плотность имеет размерность $1/[x]$ & дискр.: $p\in[0,1]$, $\sum_xp=1$; непр.: $p\ge0$, $\int p\,dx=1$ (может быть $>1$)\\
+		$L(\theta)$ & функция правдоподобия & скаляр & $L\ge0$\\
+		$\ell(\theta)$ & логарифм правдоподобия, $\ln L$ & скаляр & дискр.: $\ell\in(-\infty,0]$; непр.: может быть $>0$\\
+		$\ellb_N(\theta)$ & среднее логарифма правдоподобия, $\ell/N$ & скаляр & как у $\ell$\\
+	\end{params}
+	
+	\section{Определение}
+	
+	\begin{definition}[Функция правдоподобия]
+		При фиксированной выборке $\mathcal{D}$ \emph{функцией правдоподобия} называется функция параметра
+		\begin{equation}\label{eq:lik}
+			L(\theta)=p(\mathcal{D}\mid\theta)=\prod_{i=1}^{N}p(x_i\mid\theta),
+		\end{equation}
+		где произведение записано для независимых одинаково распределённых наблюдений.
+	\end{definition}
+	
+	\paragraph{Дискретный вид.} Если $x$ принимает значения из счётного множества, то $L(\theta)$ равно \emph{вероятности} увидеть именно эту выборку: $L(\theta)=\Pb(\mathcal{D}\mid\theta)\in[0,1]$.
+	
+	\paragraph{Непрерывный (интегральный) вид.} Для непрерывной $x$ вероятность любой отдельной точки равна нулю, поэтому вместо вероятности берут \emph{плотность}. Это обосновывается так. Вероятность того, что $x_i$ попадёт в малую ячейку $[x_i,x_i+\Delta x]$, приближённо равна $p(x_i\mid\theta)\,\Delta x$, и вероятность всей выборки
+	\[
+	\Pb\approx\prod_{i=1}^{N}p(x_i\mid\theta)\,\Delta x=(\Delta x)^{N}\,L(\theta).
+	\]
+	Множитель $(\Delta x)^N$ определяется точностью измерения и от $\theta$ не зависит, поэтому при сравнении значений $\theta$ его отбрасывают и получают (\ref{eq:lik}) с плотностью $p$.
+	
+	\begin{intuition}
+		Правдоподобие отвечает на вопрос: «\emph{если бы истинным было значение $\theta$, насколько вероятно было бы увидеть то, что мы увидели?}» Чем больше $L(\theta)$, тем лучше $\theta$ объясняет данные. Данные при этом фиксированы, а меняется $\theta$: именно в этом отличие $L(\theta)$ от вероятности $p(\mathcal{D}\mid\theta)$, где фиксирован $\theta$, а меняются данные.
+	\end{intuition}
+	
+	\begin{warning}
+		$L(\theta)$ --- функция от $\theta$, но \emph{не плотность по $\theta$}: в общем случае $\int L(\theta)\,d\theta\ne1$ (и даже может расходиться). Говорить «вероятность параметра» про $L(\theta)$ нельзя. Вероятность параметра появляется только в байесовском выводе при задании априорного распределения (разд.~\ref{sec:bayes-inference}).
+	\end{warning}
+	
+	\section{Логарифм правдоподобия: переход от произведения к сумме}
+	
+	Произведение $N$ малых чисел численно неудобно (теряется разрядность), а его производную по $\theta$ считать трудно. Логарифм монотонно возрастает, поэтому $\argmax L=\argmax\ell$, а произведение превращается в сумму:
+	\begin{equation}\label{eq:loglik}
+		\ell(\theta)=\ln L(\theta)=\sum_{i=1}^{N}\ell_i(\theta),\qquad \ell_i(\theta)=\ln p(x_i\mid\theta),\qquad \ellb_N(\theta)=\frac1N\sum_{i=1}^N\ell_i(\theta).
+	\end{equation}
+	Среднее $\ellb_N$ удобно, когда сравнивают выборки разного размера. Оно же является объектом закона больших чисел (гл.~\ref{ch:consist}).
+	
+	\paragraph{Вклады наблюдений разных видов.} Для $i$-го наблюдения вклад в логарифм правдоподобия равен
+	\[
+	\ell_i(\theta)=
+	\begin{cases}
+		\ln p(x_i\mid\theta) & x_i\ \text{измерено точно (вероятность или плотность)},\\[2pt]
+		\ln\!\big[F(b_i\mid\theta)-F(a_i\mid\theta)\big] & \text{известно лишь } x_i\in[a_i,b_i]\ \text{(цензурирование)},
+	\end{cases}
+	\]
+	где $F(x\mid\theta)=\int_{-\infty}^{x}p(t\mid\theta)\,dt$ --- функция распределения. Во втором случае правдоподобие содержит интеграл: $\int_{a_i}^{b_i}p(x\mid\theta)\,dx=F(b_i\mid\theta)-F(a_i\mid\theta)$.
+	
+	\begin{params}[цензурирование]
+		$a_i<b_i$ & границы интервала, в который попало $x_i$ & скаляры (на компоненту) & $a_i,b_i\in\R$ (допускаются $\pm\infty$)\\
+		$F(x\mid\theta)$ & функция распределения & скаляр & $F\in[0,1]$, не убывает по $x$\\
+	\end{params}
+	
+	\paragraph{Зависимые наблюдения.} Если наблюдения не независимы, произведение заменяется цепочкой условных вероятностей: $L(\theta)=\prod_{i=1}^N p(x_i\mid x_{<i},\theta)$, где $x_{<i}=(x_1,\dots,x_{i-1})$. Логарифм по-прежнему даёт сумму.
+	
+	\section{Два простых примера}
+	
+	\begin{example}[Монета, распределение Бернулли]\label{ex:bern}
+		Пусть $x_i\in\{0,1\}$, $\Pb(x_i=1)=p$. Параметры: $p\in[0,1]$ (скаляр), $k=\sum_ix_i\in\{0,\dots,N\}$ --- число единиц. Тогда
+		\[
+		\ell(p)=k\ln p+(N-k)\ln(1-p),\qquad \frac{d\ell}{dp}=\frac kp-\frac{N-k}{1-p}=0\ \Longrightarrow\ \hat p=\frac kN .
+		\]
+		Оценка максимального правдоподобия --- это доля единиц в выборке. На границе ($k=0$ или $k=N$) максимум достигается в $\hat p=0$ или $1$, что для малых $N$ нереалистично (регуляризация исправляет это, см.\ разд.~\ref{sec:bayes-inference}).
+	\end{example}
+	
+	\begin{example}[Нормальное распределение]\label{ex:norm}
+		Пусть $x_i\sim\mathcal{N}(\mu,\sigma^2)$, где $\mu\in\R$ --- среднее (скаляр), $\sigma^2>0$ --- дисперсия (скаляр, размерность $[x]^2$). Тогда
+		\[
+		\ell(\mu,\sigma^2)=-\frac N2\ln(2\pi)-\frac N2\ln\sigma^2-\frac1{2\sigma^2}\sum_{i=1}^N(x_i-\mu)^2 .
+		\]
+		Условия $\partial\ell/\partial\mu=0$ и $\partial\ell/\partial\sigma^2=0$ дают
+		\[
+		\hat\mu=\frac1N\sum_{i=1}^Nx_i,\qquad \hat\sigma^2=\frac1N\sum_{i=1}^N(x_i-\hat\mu)^2 .
+		\]
+		Оценка $\hat\sigma^2$ смещена: $\E\hat\sigma^2=\frac{N-1}{N}\sigma^2$ (несмещённая оценка делит на $N-1$). Метод максимального правдоподобия не гарантирует несмещённости, он гарантирует состоятельность (гл.~\ref{ch:consist}).
+	\end{example}
+	
+	\section{Скрытые переменные: от суммы и интеграла к правдоподобию}\label{sec:latent-lik}
+	
+	Если в модели есть ненаблюдаемая величина $z$ (подробно в гл.~\ref{ch:latent}), то правдоподобие получается \emph{маргинализацией}: суммированием или интегрированием по всем её значениям.
+	
+	\begin{params}[скрытые переменные]
+		$z$ & скрытая (латентная) переменная одного наблюдения & дискр.: скаляр; непр.: $k\times1$ & $z\in\{1,\dots,K\}$ или $z\in\mathcal{Z}\subseteq\R^k$\\
+		$K$ & число значений скрытой переменной (компонент) & скаляр & $K\in\N$, $K\ge2$\\
+		$\pi_k$ & $p(z=k\mid\theta)$, априорная вероятность состояния $k$ & скаляр & $\pi_k\in[0,1]$, $\sum_k\pi_k=1$\\
+		$p(z\mid\theta)$ & плотность скрытой переменной (непр. случай) & скаляр & $p\ge0$, $\int p\,dz=1$\\
+	\end{params}
+	
+	\begin{align}
+		\text{дискретная } z:&\quad L(\theta)=\prod_{i=1}^{N}\sum_{k=1}^{K}\pi_k\,p(x_i\mid z=k,\theta),\label{eq:lat-disc}\\
+		\text{непрерывная } z:&\quad L(\theta)=\prod_{i=1}^{N}\int_{\mathcal{Z}}p(x_i\mid z,\theta)\,p(z\mid\theta)\,dz.\label{eq:lat-int}
+	\end{align}
+	
+	Логарифм теперь стоит \emph{снаружи} суммы (или интеграла) по $z$ и в сумму логарифмов не раскладывается. Именно это делает задачу трудной (гл.~\ref{ch:latent}).
+	
+	\paragraph{Численная устойчивость: log-sum-exp.} Для дискретной $z$ положим $u_{ik}=\ln\pi_k+\ln p(x_i\mid z=k,\theta)$ и $m_i=\max_ku_{ik}$. Тогда
+	\begin{equation}\label{eq:lse}
+		\ell_i(\theta)=\ln\sum_{k=1}^{K}e^{u_{ik}}=m_i+\ln\sum_{k=1}^{K}e^{u_{ik}-m_i},
+	\end{equation}
+	и показатели экспонент не превышают нуля, поэтому переполнения нет.
+	
+	\paragraph{От интеграла к сумме.} Интеграл (\ref{eq:lat-int}) обычно приближают суммой.
+	
+	\begin{params}[приближение интеграла]
+		$S$ & число узлов квадратуры или выборок Монте-Карло & скаляр & $S\in\N$, $S\ge1$\\
+		$z^{(s)}$ & $s$-й узел (выборка), $s=1,\dots,S$ & $k\times1$ & $z^{(s)}\in\mathcal{Z}$\\
+		$w_s$ & вес $s$-го узла квадратуры & скаляр & $w_s\ge0$\\
+		$q(z)$ & вспомогательное распределение для выборки по важности & скаляр & $q>0$ везде, где $p(z\mid\theta)>0$; $\int q\,dz=1$\\
+	\end{params}
+	
+	\begin{align}
+		\text{квадратура:}&\quad \ell(\theta)\approx\sum_{i=1}^{N}\ln\sum_{s=1}^{S}w_s\,p\big(x_i\mid z^{(s)},\theta\big)\,p\big(z^{(s)}\mid\theta\big),\\
+		\text{Монте-Карло, } z^{(s)}\sim q:&\quad \ell(\theta)\approx\sum_{i=1}^{N}\ln\Big[\frac1S\sum_{s=1}^{S}\frac{p\big(x_i\mid z^{(s)},\theta\big)\,p\big(z^{(s)}\mid\theta\big)}{q\big(z^{(s)}\big)}\Big].
+	\end{align}
+	
+	Если $q(z)=p(z\mid\theta)$, дробь упрощается до $p(x_i\mid z^{(s)},\theta)$. Логарифм стоит снаружи среднего по $s$, поэтому по неравенству Йенсена оценка $\ell$ слегка занижена; смещение убывает при росте $S$. Если $q$ зависит от $x_i$, получается основа вариационной оценки ELBO (гл.~\ref{ch:em}).
+	
+	\begin{keypoint}
+		$L(\theta)$ --- вероятность (плотность) наблюдённых данных как функция параметра. Для независимых данных это произведение, для вычислений используют сумму логарифмов. Скрытые переменные добавляют внутреннюю сумму или интеграл по ненаблюдаемому.
+	\end{keypoint}
+	
+	\begin{selfcheck}
+		\begin{enumerate}
+			\item Почему для непрерывных данных вместо вероятности используют плотность и что происходит с множителем $(\Delta x)^N$?
+			\item Чем $L(\theta)$ принципиально отличается от плотности по $\theta$?
+			\item Почему оценка $\hat\sigma^2$ в примере~\ref{ex:norm} смещена, а метод всё равно считается разумным?
+		\end{enumerate}
+	\end{selfcheck}
+	
+	% =====================================================================
+	\chapter{Почему метод максимального правдоподобия работает}\label{ch:consist}
+	
+	Вопрос этой главы: пусть данные действительно порождены известным распределением $p_0(x)=p(x\mid\theta_0)$. Будет ли $\hat\theta_N=\argmax_\theta\ellb_N(\theta)$ приближаться к $\theta_0$ при росте $N$, а значит, и сама функция распределения модели --- к истинной? Ответ положителен при мягких условиях. Доказательство строится на двух вещах: законе больших чисел и неравенстве Гиббса.
+	
+	\section{Три взгляда на идею метода}
+	
+	\begin{itemize}
+		\item \textbf{Вероятностный.} Выбираем $\theta$, при котором данные наименее удивительны: $-\ln p(\mathcal{D}\mid\theta)$ минимально.
+		\item \textbf{Информационный.} $-\ln p(x\mid\theta)$ --- длина кода для $x$ при оптимальном кодировании по модели $\theta$ (разд.~\ref{sec:codelength}). Максимизировать правдоподобие значит искать модель, которая сжимает данные лучше всех.
+		\item \textbf{Геометрический.} Максимизация правдоподобия ищет в семействе $\{p_\theta\}$ распределение, ближайшее к эмпирическому в смысле расстояния Кульбака--Лейблера (разд.~\ref{sec:mle-kl}).
+	\end{itemize}
+	
+	Все три взгляда математически эквивалентны. Доказательство ниже делает эту эквивалентность точной.
+	
+	\section{Базовая лемма: неравенство Гиббса}
+	
+	\begin{params}[гл.~\ref{ch:consist}]
+		$p_0,\ q$ & две плотности (или функции вероятности) на одном пространстве $\mathcal{X}$ & скаляр на точку & $\ge0$, $\int p_0=\int q=1$\\
+		$\KL{p_0}{q}$ & дивергенция Кульбака--Лейблера, $\int p_0\ln\frac{p_0}{q}\,dx$ & скаляр & $[0,+\infty]$\\
+		$\Theta$ & множество допустимых параметров & подмножество $\R^d$ & компактно (замкнуто и ограничено)\\
+		$\theta_0$ & истинный параметр & $d\times1$ & $\theta_0\in\Theta$\\
+		$\hat\theta_N$ & оценка максимального правдоподобия по $N$ наблюдениям & $d\times1$ & $\hat\theta_N\in\Theta$\\
+		$\ellb(\theta)$ & предел $\ellb_N$, равный $\E_{p_0}[\ln p(x\mid\theta)]$ & скаляр & $\R$\\
+		$U$ & произвольная открытая окрестность $\theta_0$ & подмножество $\Theta$ & $\theta_0\in U$\\
+		$\delta$ & зазор между $\ellb(\theta_0)$ и лучшим значением вне $U$ & скаляр & $\delta>0$\\
+		$\TV(p_0,q)$ & расстояние по вариации, $\frac12\int|p_0-q|\,dx$ & скаляр & $[0,1]$\\
+	\end{params}
+	
+	\begin{lemma}[Неравенство Гиббса]\label{lem:gibbs}
+		Для любых плотностей $p_0$ и $q$ выполнено $\KL{p_0}{q}\ge0$, причём $\KL{p_0}{q}=0$ тогда и только тогда, когда $p_0=q$ почти всюду.
+	\end{lemma}
+	\begin{proof}
+		Используем $\ln t\le t-1$ при $t>0$, равенство только при $t=1$. На множестве $\{p_0>0\}$ положим $t=q/p_0$:
+		\[
+		-\KL{p_0}{q}=\int_{p_0>0}p_0\ln\frac{q}{p_0}\,dx\ \le\ \int_{p_0>0}p_0\Big(\frac q{p_0}-1\Big)dx=\int_{p_0>0}q\,dx-1\ \le\ 0 .
+		\]
+		Равенство возможно лишь если $q/p_0=1$ почти всюду на $\{p_0>0\}$ и $\int_{p_0=0}q\,dx=0$, то есть $q=p_0$ почти всюду.
+	\end{proof}
+	
+	\begin{remark}
+		То же следует из неравенства Йенсена для строго выпуклой $-\ln$: $\KL{p_0}{q}=\E_{p_0}[-\ln(q/p_0)]\ge-\ln\E_{p_0}[q/p_0]\ge-\ln1=0$.
+	\end{remark}
+	
+	\section{Теорема о состоятельности}
+	
+	\paragraph{Предположения.}
+	\begin{description}[leftmargin=2.2cm,style=nextline]
+		\item[(A1) Идентифицируемость.] Если $\theta\ne\theta_0$, то $p(\cdot\mid\theta)\ne p(\cdot\mid\theta_0)$ на множестве положительной меры.
+		\item[(A2) Компактность.] $\Theta$ компактно.
+		\item[(A3) Непрерывность.] $\theta\mapsto p(x\mid\theta)$ непрерывна при почти всех $x$.
+		\item[(A4) Интегрируемая огибающая.] $\E_{p_0}\big[\sup_{\theta\in\Theta}|\ln p(x\mid\theta)|\big]<\infty$.
+	\end{description}
+	
+	\begin{theorem}[Состоятельность ОМП]\label{thm:consist}
+		При (A1)--(A4) для i.i.d.\ выборки из $p_0=p(\cdot\mid\theta_0)$ оценка $\hat\theta_N\to\theta_0$ почти наверное при $N\to\infty$. Более того, $\sup_x|F_{\hat\theta_N}(x)-F_{\theta_0}(x)|\to0$ п.\,н.
+	\end{theorem}
+	
+	\begin{proof}
+		\emph{Шаг 1 (закон больших чисел).} Слагаемые $\ln p(x_i\mid\theta)$ независимы и одинаково распределены, поэтому для каждого $\theta$ почти наверное
+		\[
+		\ellb_N(\theta)\xrightarrow[N\to\infty]{}\ellb(\theta)=\int p_0(x)\ln p(x\mid\theta)\,dx .
+		\]
+		При (A2)--(A4) верен равномерный закон больших чисел (Jennrich, 1969; Newey--McFadden, 1994; приводится без доказательства):
+		$\sup_{\theta\in\Theta}|\ellb_N(\theta)-\ellb(\theta)|\to0$ п.\,н., а $\ellb$ непрерывна по теореме о мажорируемой сходимости.
+		
+		\emph{Шаг 2 (предел максимален в $\theta_0$).} Вычитаем:
+		\[
+		\ellb(\theta_0)-\ellb(\theta)=\int p_0\ln\frac{p_0}{p(\cdot\mid\theta)}\,dx=\KL{p_0}{p_\theta}.
+		\]
+		По лемме~\ref{lem:gibbs} это $\ge0$, равенство только при $p_\theta=p_0$ почти всюду, а по (A1) это означает $\theta=\theta_0$. Итак, $\theta_0$ --- единственная точка максимума $\ellb$.
+		
+		\emph{Шаг 3 (от предела к $\hat\theta_N$).} Возьмём окрестность $U\ni\theta_0$. Множество $\Theta\setminus U$ компактно, $\ellb$ на нём непрерывна, значит максимум достигается и по шагу 2
+		\[
+		\delta=\ellb(\theta_0)-\max_{\theta\in\Theta\setminus U}\ellb(\theta)>0 .
+		\]
+		По шагу 1 найдётся (случайное) $N_0$, при котором для $N\ge N_0$ верно $\sup_\theta|\ellb_N-\ellb|<\delta/2$. Тогда для всех $\theta\in\Theta\setminus U$
+		\[
+		\ellb_N(\theta)<\ellb(\theta)+\tfrac\delta2\le\ellb(\theta_0)-\tfrac\delta2<\ellb_N(\theta_0),
+		\]
+		поэтому $\hat\theta_N\in U$. Так как $U$ произвольна, $\hat\theta_N\to\theta_0$ п.\,н.
+		
+		\emph{Шаг 4 (сходимость функции распределения).} $\KL{p_0}{p_\theta}$ непрерывна по $\theta$ и равна нулю в $\theta_0$, поэтому $\KL{p_0}{p_{\hat\theta_N}}\to0$. По неравенству Пинскера
+		\[
+		\sup_x\big|F_{\hat\theta_N}(x)-F_{\theta_0}(x)\big|\le\TV(p_0,p_{\hat\theta_N})\le\sqrt{\tfrac12\KL{p_0}{p_{\hat\theta_N}}}\to0 .
+		\]
+	\end{proof}
+	
+	\begin{intuition}
+		Шаг 1 говорит: эмпирическое среднее логарифма правдоподобия приближается к теоретическому. Шаг 2 говорит: теоретическое достигает единственного максимума в истинном параметре (потому что любое другое распределение хуже по KL). Шаг 3 соединяет их: если кривая $\ellb_N$ повсюду близка к $\ellb$, то её максимум не может уйти далеко от максимума $\ellb$.
+	\end{intuition}
+	
+	\section{Что, если предположения нарушены}
+	
+	\begin{itemize}
+		\item \textbf{Нет идентифицируемости (A1).} Сходится не $\hat\theta_N$, а само распределение: $p_{\hat\theta_N}\to p_0$ (шаг 4 остаётся верным), так как разные $\theta$ могут давать одно $p$. Это случай перестановки компонент в смесях (гл.~\ref{ch:latent}).
+		\item \textbf{Неверная модель.} Если $p_0\notin\{p_\theta\}$, то $\hat\theta_N\to\theta^\ast=\argmin_\theta\KL{p_0}{p_\theta}$ --- ближайший к $p_0$ член семейства (информационная проекция). Метод остаётся «лучшей подгонкой», но не восстанавливает истину.
+		\item \textbf{Без параметрической модели} сходимость эмпирической функции распределения $F_N\to F_0$ даёт теорема Гливенко--Кантелли: $\sup_x|F_N(x)-F_0(x)|\to0$ п.\,н.
+		\item \textbf{Дискретный случай.} Доказательство то же, с заменой $\int\to\sum$.
+	\end{itemize}
+	
+	\section{Точность: асимптотическая нормальность и граница Крамера--Рао}\label{sec:asymp}
+	
+	Состоятельность говорит, что оценка приближается к цели, но не как быстро. Это определяет информация Фишера (подробно в разд.~\ref{sec:fisher}):
+	\begin{equation}\label{eq:asymp-normal}
+		\sqrt N\big(\hat\theta_N-\theta_0\big)\ \xrightarrow{d}\ \mathcal{N}\big(0,\ I(\theta_0)^{-1}\big),
+	\end{equation}
+	где $I(\theta_0)$ --- матрица информации Фишера на одно наблюдение ($d\times d$, симметричная, положительно определённая). Набросок: разложим условие экстремума $0=\nabla\ellb_N(\hat\theta_N)$ в ряд Тейлора около $\theta_0$: $0\approx\nabla\ellb_N(\theta_0)+\nabla^2\ellb_N(\theta_0)(\hat\theta_N-\theta_0)$. Здесь $\sqrt N\,\nabla\ellb_N(\theta_0)\to\mathcal{N}(0,I)$ по центральной предельной теореме, а $\nabla^2\ellb_N(\theta_0)\to-I$ по закону больших чисел; отсюда (\ref{eq:asymp-normal}). Строгие условия регулярности см.\ в Newey--McFadden (1994).
+	
+	Следствие: для большой выборки $\hat\theta_N\approx\mathcal{N}\big(\theta_0,(NI)^{-1}\big)$. Это даёт доверительные интервалы и тест Вальда (разд.~\ref{sec:wald}). По неравенству Крамера--Рао никакая несмещённая оценка не имеет ковариации меньше $(NI)^{-1}$, поэтому ОМП асимптотически оптимальна.
+	
+	\section{Взгляд Байеса: правдоподобие и апостериорное распределение}\label{sec:bayes-inference}
+	
+	Если параметр $\theta$ тоже считать случайным с априорной плотностью $p(\theta)$, то по формуле Байеса
+	\begin{equation}\label{eq:posterior}
+		p(\theta\mid\mathcal{D})=\frac{L(\theta)\,p(\theta)}{\int L(\theta')\,p(\theta')\,d\theta'}\ \propto\ L(\theta)\,p(\theta).
+	\end{equation}
+	
+	\begin{params}[гл.~\ref{ch:consist}, байесовский вывод]
+		$p(\theta)$ & априорная плотность параметра & скаляр, $1/[\theta]$ & $p\ge0$, $\int p\,d\theta=1$\\
+		$p(\theta\mid\mathcal{D})$ & апостериорная плотность & скаляр, $1/[\theta]$ & $p\ge0$, $\int p\,d\theta=1$\\
+		$\hat\theta_{\mathrm{MAP}}$ & мода апостериорного распределения & $d\times1$ & $\hat\theta_{\mathrm{MAP}}\in\Theta$\\
+	\end{params}
+	
+	Оценка апостериорного максимума (MAP): $\hat\theta_{\mathrm{MAP}}=\argmax_\theta[\ell(\theta)+\ln p(\theta)]$. Если априорное распределение равномерное, $\hat\theta_{\mathrm{MAP}}=\hat\theta_{\mathrm{ML}}$. Априорное распределение работает как регуляризатор: гауссово $\theta\sim\mathcal{N}(0,\tau^2I)$ даёт штраф $\frac1{2\tau^2}\|\theta\|^2$ (гребневая, или $L_2$-регуляризация, гл.~\ref{ch:logreg}), лапласовское даёт штраф $\propto\|\theta\|_1$ ($L_1$). При $N\to\infty$ вклад $\ell$ растёт как $N$, а вклад априорного остаётся конечным, поэтому MAP и ML сближаются.
+	
+	\begin{keypoint}
+		Метод максимального правдоподобия работает потому, что (1) закон больших чисел превращает среднее логарифмов в $\ellb(\theta)$, (2) неравенство Гиббса показывает, что $\ellb$ максимален ровно в истинном распределении, (3) отсюда и из компактности следует сходимость $\hat\theta_N\to\theta_0$. При неверной модели сходимость идёт к KL-ближайшему члену семейства.
+	\end{keypoint}
+	
+	\begin{selfcheck}
+		\begin{enumerate}
+			\item Какую роль играет компактность $\Theta$ на шаге 3 доказательства?
+			\item Что произойдёт с $\hat\theta_N$, если модель задана неверно?
+			\item Как связаны гребневая регуляризация и априорное распределение?
+		\end{enumerate}
+	\end{selfcheck}
+	
+	% =====================================================================
+	\chapter{Правдоподобие и информация}\label{ch:info}
+	
+	Эта глава связывает правдоподобие с теорией информации. Главные результаты: (1) максимизация среднего логарифма правдоподобия это минимизация кросс-энтропии, а значит, и расстояния Кульбака--Лейблера до истинного распределения; (2) $-\ln L$ это длина кода данных при кодировании по модели; (3) информация Фишера измеряет остроту максимума правдоподобия и определяет точность оценки.
+	
+	\section{Энтропия, кросс-энтропия, дивергенция Кульбака--Лейблера}
+	
+	\begin{params}[гл.~\ref{ch:info}]
+		$x$ & случайная величина (точка пространства наблюдений) & $m\times1$ & $x\in\mathcal{X}$, счётное или $\subseteq\R^m$\\
+		$p_0(x)$ & истинное распределение данных & скаляр & $p_0\ge0$, нормировано на 1\\
+		$p(x)$ & модельное распределение, $p=p(\cdot\mid\theta)$ & скаляр & $p\ge0$, нормировано на 1\\
+		$H(p_0)$ & энтропия $p_0$: $-\sum p_0\ln p_0$ (дискр.) или $-\int p_0\ln p_0\,dx$ (непр.) & скаляр & дискр.: $[0,\ln|\mathcal{X}|]$; непр.: $\R$ (может быть $<0$)\\
+		$H(p_0,p)$ & кросс-энтропия $-\int p_0\ln p\,dx$ & скаляр & $[H(p_0),+\infty]$\\
+		$\KL{p_0}{p}$ & дивергенция Кульбака--Лейблера & скаляр & $[0,+\infty]$\\
+		$\hat p$ & эмпирическое распределение выборки, $\hat p=\frac1N\sum_i\delta_{x_i}$ & взвешенная сумма дельта-функций, веса $1/N$ & $N\in\N$\\
+	\end{params}
+	
+	\begin{definition}
+		\emph{Информацией} (неожиданностью) исхода $x$ называется $-\ln p(x)$: чем реже событие, тем больше информации оно несёт. \emph{Энтропия} --- средняя информация, \emph{кросс-энтропия} --- средняя информация от события, которое происходит по $p_0$, если оценивать его по модели $p$:
+		\begin{equation}\label{eq:entropies}
+			H(p_0)=\E_{p_0}\big[-\ln p_0(x)\big],\qquad H(p_0,p)=\E_{p_0}\big[-\ln p(x)\big],\qquad \KL{p_0}{p}=\E_{p_0}\Big[\ln\frac{p_0(x)}{p(x)}\Big].
+		\end{equation}
+	\end{definition}
+	
+	Прямое сложение даёт ключевое тождество
+	\begin{equation}\label{eq:ce-kl}
+		H(p_0,p)=H(p_0)+\KL{p_0}{p},
+	\end{equation}
+	а лемма~\ref{lem:gibbs} даёт $\KL{p_0}{p}\ge0$, то есть $H(p_0,p)\ge H(p_0)$ с равенством только при $p=p_0$. Другими словами, \emph{средняя неожиданность минимальна, когда модель совпадает с истиной}.
+	
+	\begin{warning}
+		Для непрерывных величин дифференциальная энтропия $-\int p\ln p\,dx$ зависит от выбора единиц и замены переменных (плотность имеет размерность $1/[x]$) и может быть отрицательной. KL при этом инвариантна к заменам переменных, поэтому именно KL имеет «абсолютный» смысл. По той же причине утверждения вида «максимальная энтропия» нужно всегда связывать с базовой мерой (разд.~\ref{sec:maxent-general}).
+	\end{warning}
+	
+	\section{Метод максимального правдоподобия как минимизация KL}\label{sec:mle-kl}
+	
+	Выборке соответствует эмпирическое распределение $\hat p=\frac1N\sum_{i=1}^N\delta_{x_i}$. Для него
+	\begin{equation}\label{eq:ell-ce}
+		-\ellb_N(\theta)=-\frac1N\sum_{i=1}^N\ln p(x_i\mid\theta)=H(\hat p,p_\theta),
+	\end{equation}
+	то есть отрицательное среднее логарифма правдоподобия --- это в точности кросс-энтропия между эмпирическим распределением и моделью. Поэтому максимизация $\ellb_N$ эквивалентна минимизации $H(\hat p,p_\theta)$.
+	
+	\paragraph{Дискретный случай.} Из (\ref{eq:ce-kl}): $H(\hat p,p_\theta)=H(\hat p)+\KL{\hat p}{p_\theta}$, где $H(\hat p)$ от $\theta$ не зависит. Значит,
+	\[
+	\hat\theta_{\mathrm{ML}}=\argmin_\theta H(\hat p,p_\theta)=\argmin_\theta\KL{\hat p}{p_\theta},
+	\]
+	то есть ОМП --- это проекция эмпирического распределения на модельное семейство (M-проекция).
+	
+	\paragraph{Непрерывный случай.} Распределение $\hat p$ сосредоточено в $N$ точках, и $\KL{\hat p}{p_\theta}$ формально равна $+\infty$ при любом $\theta$. Поэтому правильно говорить именно о минимизации кросс-энтропии (\ref{eq:ell-ce}); она отличается от «KL между сглаженным эмпирическим распределением и моделью» лишь слагаемым, не зависящим от $\theta$.
+	
+	\paragraph{Предел при $N\to\infty$.} По закону больших чисел
+	\begin{equation}\label{eq:ell-limit}
+		\ellb_N(\theta)\to\int p_0\ln p_\theta\,dx=-H(p_0,p_\theta)=-H(p_0)-\KL{p_0}{p_\theta},
+	\end{equation}
+	и максимум по $\theta$ достигается там, где $\KL{p_0}{p_\theta}$ минимальна. Это в точности шаг 2 теоремы~\ref{thm:consist}.
+	
+	\section{Вариационная постановка: максимум $\int p_0\ln p$ при нормировке}\label{sec:variational}
+	
+	Можно спросить в обратную сторону: пусть $p_0$ задано. Какая плотность $p$ максимизирует предел логарифма правдоподобия (\ref{eq:ell-limit})? Ответ ожидаем (сама $p_0$), и его можно получить как классическую вариационную задачу.
+	
+	\begin{params}[вариационная задача]
+		$J[p]$ & целевой функционал $\int p_0\ln p\,dx$ & скаляр & $J\in[-\infty,-H(p_0)]$\\
+		$\lambda$ & множитель Лагранжа для нормировки & скаляр & $\lambda\in\R$\\
+		$\eta(x)$ & пробное возмущение & скаляр & $\int\eta\,dx=0$, ограничена\\
+		$\varepsilon$ & малый параметр возмущения & скаляр & $|\varepsilon|$ мал, так что $p+\varepsilon\eta\ge0$\\
+	\end{params}
+	
+	\textbf{Постановка:} $\max_pJ[p]=\int p_0\ln p\,dx$ при $\int p\,dx=1$. Условие $p\ge0$ отдельно не нужно: там, где $p_0>0$, при $p\to0$ имеем $J\to-\infty$.
+	
+	\textbf{Решение.} Лагранжиан $\mathcal{L}=\int p_0\ln p\,dx-\lambda\big(\int p\,dx-1\big)$. Подставим $p+\varepsilon\eta$ и возьмём $\frac{d}{d\varepsilon}\big|_{\varepsilon=0}$:
+	\[
+	\int\Big(\frac{p_0(x)}{p(x)}-\lambda\Big)\eta(x)\,dx=0\ \ \forall\eta\ \Longrightarrow\ p=\frac{p_0}{\lambda},\qquad \int p=1\ \Longrightarrow\ \lambda=1,\qquad \boxed{p=p_0}.
+	\]
+	\textbf{Максимум и единственность.} Вторая вариация $\delta^2J=-\int p_0\,\eta^2/p^2\,dx\le0$, то есть $J$ строго вогнут (логарифм вогнут, ограничение линейно), и найденная точка --- единственный глобальный максимум.
+	
+	\textbf{Прямое доказательство без вариаций.} По лемме~\ref{lem:gibbs}: $J[p]-J[p_0]=\int p_0\ln\frac{p}{p_0}\,dx=-\KL{p_0}{p}\le0$. Итак,
+	\[
+	\max_pJ[p]=J[p_0]=-H(p_0),\qquad J[p_0]-J[p]=\KL{p_0}{p}.
+	\]
+	
+	\begin{remark}
+		Там, где $p_0(x)=0$, слагаемое $p_0\ln p$ считается равным нулю (соглашение $0\ln p=0$), и значение $p$ на этом множестве на $J$ не влияет напрямую, но тратит массу нормировки. Поэтому оптимум имеет $p=0$ там же.
+	\end{remark}
+	
+	Если $p$ принадлежит параметрическому семейству, нормировка выполняется автоматически, а условие экстремума по $\theta$ принимает вид
+	\begin{equation}\label{eq:score-zero}
+		\int p_0(x)\,\nabla_\theta\ln p(x\mid\theta)\,dx=0,
+	\end{equation}
+	то есть среднее значение вектора вклада (score) по истинному распределению равно нулю. При $p_0=p_{\theta_0}$ это верно: $\int\nabla_\theta p_\theta\,dx=\nabla_\theta\int p_\theta\,dx=0$.
+	
+	\section{Длина кода}\label{sec:codelength}
+	
+	Если $x$ дискретна, то по теореме Шеннона существует префиксный код, в котором длина кодового слова для $x$ приближённо равна $-\log_2p(x)$ бит (с точностью до округления вверх), и никакой код не имеет меньшей средней длины, чем $H(p)$ бит. Следовательно:
+	\begin{itemize}
+		\item $-\log_2L(\theta)$ --- число бит для записи всей выборки кодом, построенным по модели $p_\theta$;
+		\item максимизация правдоподобия --- это выбор модели, дающей \emph{самое короткое} описание данных;
+		\item если кодировать данные из $p_0$ кодом, оптимизированным под $p$, то в среднем на символ тратится $H(p_0,p)=H(p_0)+\KL{p_0}{p}$: KL --- это средняя \emph{потеря} от использования неверной модели.
+	\end{itemize}
+	Для непрерывных данных запись требует квантования с шагом $\Delta x$ и стоит $-\log_2\big(p(x)\Delta x\big)$ бит; слагаемое $\log_2\Delta x$ от модели не зависит (ср.\ разд.~\ref{ch:lik}).
+	
+	\paragraph{Выбор сложности модели.} Правдоподобие всегда растёт с числом параметров $d$, поэтому его одного для выбора модели недостаточно. Принцип минимальной длины описания (MDL) добавляет длину записи самих параметров, что приводит к информационным критериям: $\mathrm{AIC}=-2\ell(\hat\theta)+2d$, $\mathrm{BIC}=-2\ell(\hat\theta)+d\ln N$ (чем меньше, тем лучше).
+	
+	\section{Информация Фишера}\label{sec:fisher}
+	
+	\begin{params}[информация Фишера]
+		$s(x;\theta)$ & вектор вклада (score), $\nabla_\theta\ln p(x\mid\theta)$ & $d\times1$ & $\R^d$\\
+		$I(\theta)$ & информация Фишера на одно наблюдение & $d\times d$, симметричная & $\succeq0$ (на практике $\succ0$)\\
+		$\delta$ & малый сдвиг параметра & $d\times1$ & $\|\delta\|$ мало\\
+		$\nabla^2_\theta\ln p$ & матрица вторых производных & $d\times d$ & симметричная\\
+	\end{params}
+	
+	\begin{definition}
+		\emph{Вектор вклада} $s(x;\theta)=\nabla_\theta\ln p(x\mid\theta)$. \emph{Информация Фишера}
+		\begin{equation}\label{eq:fisher}
+			I(\theta)=\E_{p_\theta}\big[s\,s\T\big]=-\E_{p_\theta}\big[\nabla^2_\theta\ln p(x\mid\theta)\big].
+		\end{equation}
+	\end{definition}
+	
+	\begin{proposition}\label{prop:fisher}
+		При условиях регулярности (можно менять местами дифференцирование и интегрирование) верно: (a) $\E_{p_\theta}[s]=0$; (b) два выражения в (\ref{eq:fisher}) совпадают; (c) для малого сдвига $\delta$
+		\[
+		\KL{p_\theta}{p_{\theta+\delta}}=\tfrac12\,\delta\T I(\theta)\,\delta+O(\|\delta\|^3).
+		\]
+	\end{proposition}
+	\begin{proof}
+		(a) $\E[s]=\int\nabla_\theta p\,dx=\nabla_\theta\int p\,dx=0$. (b) $\nabla^2\ln p=\frac{\nabla^2p}{p}-ss\T$, а $\E\big[\frac{\nabla^2p}{p}\big]=\int\nabla^2p\,dx=0$; отсюда $-\E[\nabla^2\ln p]=\E[ss\T]$. (c) Разложим $\ln p(x\mid\theta+\delta)$ до второго порядка: $\KL{p_\theta}{p_{\theta+\delta}}=-\E[s]\T\delta-\tfrac12\delta\T\E[\nabla^2\ln p]\,\delta+O(\|\delta\|^3)$; первое слагаемое равно нулю по (a), второе даёт $\tfrac12\delta\T I\delta$.
+	\end{proof}
+	
+	\begin{intuition}
+		$I(\theta)$ --- кривизна кривой $-\mathrm{KL}$ в точке максимума, то есть острота пика правдоподобия: чем острее пик, тем лучше данные различают близкие значения параметра. Поэтому информация Фишера определяет точность оценки: $\operatorname{Cov}(\hat\theta_N)\approx(NI(\theta_0))^{-1}$ (формула (\ref{eq:asymp-normal})), а по неравенству Крамера--Рао никакая несмещённая оценка не даёт меньшей ковариации. В пространстве параметров $I(\theta)$ задаёт «естественное» расстояние между распределениями.
+	\end{intuition}
+	
+	Для $N$ независимых наблюдений информация аддитивна и равна $N\,I(\theta)$.
+	
+	\begin{keypoint}
+		$-\ellb_N(\theta)$ есть кросс-энтропия $H(\hat p,p_\theta)$; ОМП минимизирует её, и в пределе минимизируется $\KL{p_0}{p_\theta}$. $-\ln L$ равно длине кода данных; $\mathrm{KL}$ --- избыточная длина из-за неверной модели; $I(\theta)$ --- кривизна $\mathrm{KL}$ и мера точности оценки.
+	\end{keypoint}
+	
+	\begin{selfcheck}
+		\begin{enumerate}
+			\item Почему для непрерывных данных нельзя написать $\hat\theta=\argmin_\theta\KL{\hat p}{p_\theta}$?
+			\item Какова средняя потеря в битах на символ, если данные из $p_0$ кодируются кодом, рассчитанным под $p$?
+			\item Чему равна $I(p)$ для распределения Бернулли и когда она максимальна? (Подсказка: $I=\frac1{p(1-p)}$.)
+		\end{enumerate}
+	\end{selfcheck}
+	
+	% =====================================================================
+	\chapter{Принцип максимальной энтропии}\label{ch:maxent}
+	
+	Пусть о распределении известно лишь немногое: оно нормировано, и, возможно, задано среднее значение и дисперсия (или среднее некоторой наблюдаемой $A(x)$, например энергии). Какое распределение выбрать? Принцип максимальной энтропии (Jaynes, 1957) отвечает: \emph{то, которое содержит только эту информацию и ничего больше}, то есть имеет максимальную энтропию среди всех распределений, согласованных с известным. Ниже мы доказываем, что это действительно так, и идём «по нарастающей»: сначала только нормировка, потом среднее, потом дисперсия.
+	
+	\begin{intuition}
+		Почему энтропия, а не что-то иное? Один из аргументов комбинаторный. Число последовательностей длины $N$ с долями исходов $p$ растёт как $e^{N H(p)}$ (формула Стирлинга). Распределение с максимальной энтропией, согласованное с ограничениями, реализуется абсолютно подавляющим большинством способов. Другой аргумент: энтропия --- единственная мера неопределённости, согласованная с естественными аксиомами (Shore, Johnson, 1980); выбор иной функции приводил бы к скрытым дополнительным предположениям.
+	\end{intuition}
+	
+	\section{Обозначения и общая форма решения}
+	
+	\begin{params}[гл.~\ref{ch:maxent}, пошаговый разбор]
+		$x$ & случайная величина (одномерный случай) & скаляр & $x\in S\subseteq\R$\\
+		$S$ & носитель (область, где $p$ может быть ненулевой) & подмножество $\R$ & $[a,b]$, $[0,\infty)$ или $\R$\\
+		$a<b$ & границы конечного носителя & скаляры, $[x]$ & $a,b\in\R$\\
+		$L$ & длина носителя, $b-a$ & скаляр, $[x]$ & $0<L<\infty$\\
+		$p(x)$ & искомая плотность & скаляр, $1/[x]$ & $p\ge0$, $\int_Sp\,dx=1$\\
+		$H[p]$ & дифференциальная энтропия, $-\int_Sp\ln p\,dx$ & скаляр & $\R\cup\{+\infty\}$\\
+		$\mu$ & заданное среднее & скаляр, $[x]$ & $\mu\in(a,b)$ для $[a,b]$; $\mu>0$ для $[0,\infty)$\\
+		$\sigma^2$ & заданная дисперсия & скаляр, $[x]^2$ & $\sigma^2>0$\\
+		$\lambda_0,\lambda_1,\lambda_2$ & множители Лагранжа (нормировка, среднее, дисперсия) & три скаляра & $\lambda_i\in\R$\\
+		$Z(\lambda_1)$ & нормировочная константа, $\int_Se^{-\lambda_1x}dx$ & скаляр & $0<Z<\infty$\\
+		$q(x)$ & кандидат-решение, для которого проверяется максимум & скаляр, $1/[x]$ & $q>0$ на $S$, $\int q=1$\\
+	\end{params}
+	
+	Для ограничений вида $\int\phi_k(x)\,p(x)\,dx=c_k$ ($k=1,\dots,K$) условие стационарности лагранжиана $\mathcal{L}=-\int p\ln p-\lambda_0(\int p-1)-\sum_k\lambda_k(\int\phi_kp-c_k)$ по $p$ даёт $-\ln p-1-\lambda_0-\sum_k\lambda_k\phi_k(x)=0$, то есть
+	\begin{equation}\label{eq:maxent-form}
+		p(x)=\exp\Big(-1-\lambda_0-\sum_{k}\lambda_k\phi_k(x)\Big).
+	\end{equation}
+	\emph{Каждое добавленное ограничение добавляет одно слагаемое в показатель экспоненты.} Во всех случаях максимум доказывается одним и тем же приёмом: для кандидата $q$ вида (\ref{eq:maxent-form}) величина $\int p\ln q\,dx$ одинакова для всех допустимых $p$ (потому что $\ln q$ линейна по $\phi_k$, а их средние заданы), поэтому по лемме~\ref{lem:gibbs}
+	\begin{equation}\label{eq:maxent-proof}
+		0\le\KL{p}{q}=-H[p]-\int p\ln q\,dx=-H[p]+H[q]\ \Longrightarrow\ H[p]\le H[q].
+	\end{equation}
+	
+	\section{Шаг 1: только нормировка}
+	
+	Ограничений нет, поэтому в (\ref{eq:maxent-form}) нет зависимости от $x$: $p$ постоянна.
+	
+	\textbf{Конечный носитель $[a,b]$:}
+	\begin{equation}
+		\boxed{p(x)=\frac1L=\frac1{b-a}},\qquad H_{\max}=\ln L.
+	\end{equation}
+	Доказательство: для $q=1/L$ величина $\int p\ln q=-\ln L$ не зависит от $p$, и (\ref{eq:maxent-proof}) даёт $H[p]\le\ln L$.
+	
+	\textbf{Носитель $\R$ или $[0,\infty)$:} максимума нет. Равномерная плотность на $[-T,T]$ имеет $H=\ln2T\to\infty$ при $T\to\infty$. Равномерного распределения на бесконечной области не существует. Одной нормировки недостаточно, нужна ограниченная область.
+	
+	\section{Шаг 2: нормировка и среднее}
+	
+	Добавляем $\phi_1=x$, $\int xp\,dx=\mu$. Решение
+	\begin{equation}
+		p(x)=\frac{e^{-\lambda_1x}}{Z(\lambda_1)},\qquad Z(\lambda_1)=\int_Se^{-\lambda_1x}dx,\qquad \mu=-\frac{d\ln Z}{d\lambda_1}.
+	\end{equation}
+	
+	\textbf{Носитель $[0,\infty)$, $\mu>0$.} Здесь $Z=1/\lambda_1$ при $\lambda_1>0$, условие на среднее даёт $\lambda_1=1/\mu$:
+	\begin{equation}
+		\boxed{p(x)=\frac1\mu\,e^{-x/\mu}},\qquad H_{\max}=1+\ln\mu.
+	\end{equation}
+	\textbf{Конечный носитель $[a,b]$.} Решение --- усечённая экспонента с $Z=\frac{e^{-\lambda_1a}-e^{-\lambda_1b}}{\lambda_1}$, где $\lambda_1\in\R$ находится численно: среднее строго монотонно по $\lambda_1$ и пробегает весь интервал $(a,b)$, поэтому решение существует и единственно. При $\mu=\frac{a+b}2$ получается $\lambda_1=0$ и снова равномерное распределение.
+	
+	\textbf{Носитель $\R$:} максимума нет. Гауссиана $\mathcal{N}(\mu,s^2)$ имеет среднее $\mu$ при любом $s$, а её энтропия $\frac12\ln(2\pi es^2)\to\infty$ при $s\to\infty$. Среднего недостаточно, чтобы ограничить разброс.
+	
+	\section{Шаг 3: нормировка, среднее и дисперсия}
+	
+	Добавляем $\phi_2=(x-\mu)^2$, $\int(x-\mu)^2p\,dx=\sigma^2$, носитель $\R$. Обозначим $y=x-\mu$. Решение имеет вид
+	\[
+	p(x)=\exp\!\big(-1-\lambda_0-\lambda_1y-\lambda_2y^2\big),\qquad \lambda_2>0\ \text{(для нормируемости)}.
+	\]
+	Дополняя до полного квадрата, $p\propto\exp\!\big(-\lambda_2(y+\tfrac{\lambda_1}{2\lambda_2})^2\big)$. Условия определяют множители:
+	\begin{itemize}
+		\item среднее: $\E[y]=-\frac{\lambda_1}{2\lambda_2}=0\Rightarrow\lambda_1=0$;
+		\item дисперсия: $\E[y^2]=\frac1{2\lambda_2}=\sigma^2\Rightarrow\lambda_2=\frac1{2\sigma^2}$;
+		\item нормировка: $e^{-1-\lambda_0}\sqrt{\pi/\lambda_2}=1\Rightarrow e^{-1-\lambda_0}=\frac1{\sqrt{2\pi\sigma^2}}$.
+	\end{itemize}
+	Итог:
+	\begin{equation}\label{eq:maxent-gauss}
+		\boxed{p(x)=\frac1{\sqrt{2\pi\sigma^2}}\exp\!\Big(-\frac{(x-\mu)^2}{2\sigma^2}\Big)},\qquad H_{\max}=\tfrac12\ln\!\big(2\pi e\,\sigma^2\big).
+	\end{equation}
+	Доказательство максимума по (\ref{eq:maxent-proof}): для гауссианы $q$ имеем $\ln q=-\frac12\ln(2\pi\sigma^2)-\frac{(x-\mu)^2}{2\sigma^2}$, и для любой допустимой $p$ получаем $\int p\ln q=-\frac12\ln(2\pi\sigma^2)-\frac12=-H[q]$, так как второй момент зафиксирован. Тогда $H[p]\le H[q]$, равенство только при $p=q$.
+	
+	\begin{remark}
+		Если носитель ограничен, решение имеет ту же форму $e^{-\lambda_1y-\lambda_2y^2}$, но усечённую, и параметры $\lambda_1,\lambda_2$ (любого знака) подбираются из условий; они не равны $\mu$ и $\sigma^2$ напрямую. Для многомерного $x\in\R^m$ с заданными $\mu$ и ковариацией $\Sigma$ ($m\times m$, симметричная, положительно определённая) максимум даёт $\mathcal{N}(\mu,\Sigma)$ и $H_{\max}=\frac12\ln\det(2\pi e\Sigma)$.
+	\end{remark}
+	
+	\begin{table}[h]
+		\centering\small
+		\begin{tabular}{@{}p{3.6cm}p{2.3cm}p{4.6cm}p{3cm}@{}}
+			\toprule
+			\textbf{Известно} & \textbf{Носитель} & \textbf{Распределение} & \textbf{Показатель экспоненты}\\
+			\midrule
+			нормировка & $[a,b]$ & равномерное, $1/L$ & $0$\\
+			нормировка & $\R$ & не существует ($H\to\infty$) & ---\\
+			+ среднее & $[0,\infty)$ & экспоненциальное, $\frac1\mu e^{-x/\mu}$ & $-\lambda_1x$\\
+			+ среднее & $[a,b]$ & усечённая экспонента & $-\lambda_1x$\\
+			+ среднее & $\R$ & не существует ($H\to\infty$) & ---\\
+			+ среднее + дисперсия & $\R$ & нормальное $\mathcal{N}(\mu,\sigma^2)$ & $-\lambda_1y-\lambda_2y^2$\\
+			\bottomrule
+		\end{tabular}
+		\caption{Распределения максимальной энтропии при последовательном добавлении информации.}
+	\end{table}
+	
+	\section{Общая постановка: среднее наблюдаемой $A(x)$}\label{sec:maxent-general}
+	
+	Все случаи выше --- частные случаи одной постановки: известно среднее значение некоторой наблюдаемой $A(x)$ (например, энергии).
+	
+	\begin{params}[общая постановка]
+		$x$ & состояние системы & $m\times1$ & $x\in\mathcal{X}$\\
+		$m(x)$ & базовая (опорная) плотность, отражающая «априорную равноправность» состояний & скаляр, $1/[x]$ & $m>0$ (по умолчанию $m\equiv1$, мера Лебега)\\
+		$A(x)$ & наблюдаемая (вектор из $K$ наблюдаемых) & $K\times1$ & $A:\mathcal{X}\to\R^K$, измерима\\
+		$\bar A$ & заданные средние & $K\times1$ & в регулярном случае $\bar A\in\operatorname{int}\conv A(\mathcal{X})$\\
+		$\beta$ & множители Лагранжа (естественные параметры); в физике $\beta=1/k_BT$ & $K\times1$ & $\beta\in\R^K$, при которых $Z<\infty$\\
+		$Z(\beta)$ & статсумма, $\int m\,e^{-\beta\T A}dx$ & скаляр & $0<Z<\infty$\\
+		$\psi(\beta)$ & $\ln Z(\beta)$ & скаляр & $\R$, выпуклая по $\beta$\\
+		$q_\beta(x)$ & $m(x)\,e^{-\beta\T A(x)}/Z(\beta)$ & скаляр, $1/[x]$ & $q>0$, $\int q=1$\\
+		$\Sigma(\beta)$ & ковариация $A$ под $q_\beta$ & $K\times K$, симметричная & $\succeq0$ (на практике $\succ0$)\\
+		$S(\bar A)$ & максимальная энтропия при заданных $\bar A$ & скаляр & вогнутая по $\bar A$\\
+	\end{params}
+	
+	\textbf{Постановка.} Максимизировать энтропию относительно $m$, $-\int p\ln\frac{p}{m}\,dx=-\KL{p}{m}$, при $\int p\,dx=1$ и $\int A(x)\,p(x)\,dx=\bar A$ (минимум $\KL{p}{m}$ --- то же, что максимум энтропии при $m\equiv1$).
+	
+	\textbf{Решение} (распределение Гиббса, или Больцмана):
+	\begin{equation}\label{eq:gibbs-dist}
+		\boxed{q_\beta(x)=\frac{m(x)\,e^{-\beta\T A(x)}}{Z(\beta)}},\qquad Z(\beta)=\int m(x)\,e^{-\beta\T A(x)}dx,
+	\end{equation}
+	где $\beta$ определяется из условия на средние: $\bar A=-\nabla_\beta\ln Z(\beta)=\E_{q_\beta}[A]$. Максимум доказывается так же, как в (\ref{eq:maxent-proof}): $\ln\frac{q_\beta}{m}=-\beta\T A-\psi(\beta)$, и для любого допустимого $p$ величина $\int p\ln\frac{q_\beta}{m}=-\beta\T\bar A-\psi(\beta)$ от $p$ не зависит.
+	
+	\paragraph{Теорема Пифагора для KL.} Для любого $p$ с $\E_p[A]=\bar A$
+	\begin{equation}\label{eq:pythagoras}
+		\KL{p}{m}=\KL{p}{q_\beta}+\KL{q_\beta}{m}\ \ge\ \KL{q_\beta}{m}.
+	\end{equation}
+	Действительно, $\KL{p}{m}=\int p\ln\frac p{q_\beta}+\int p\ln\frac{q_\beta}{m}$, и второй интеграл равен $-\beta\T\bar A-\psi$, как и для самого $q_\beta$. Итак, решение --- ближайшая к $m$ по KL точка множества $\{p:\E_p[A]=\bar A\}$ (I-проекция).
+	
+	\paragraph{Существование и единственность.} Дифференцируя $\psi(\beta)=\ln Z(\beta)$:
+	\[
+	\nabla\psi=-\E_\beta[A],\qquad \nabla^2\psi=\Sigma(\beta)\succeq0 .
+	\]
+	Значит $\psi$ выпукла, а отображение $\beta\mapsto\E_\beta[A]$ строго монотонно (при невырожденной $\Sigma$), поэтому если $\beta$ существует, то оно единственно. Существование зависит от двух факторов.
+	\begin{itemize}
+		\item $Z(\beta)<\infty$: для энергии, растущей на бесконечности, это выполняется при $\beta>0$.
+		\item Достижимость $\bar A$: в регулярном случае решение существует, если $\bar A$ лежит строго внутри выпуклой оболочки множества значений $A$. Например, при $\beta\to+\infty$ имеем $\bar A\to A_{\min}$. Отрицательные $\beta$ («отрицательные температуры») допустимы лишь когда $A$ ограничена сверху или $m$ достаточно быстро убывает.
+	\end{itemize}
+	Если требуемое среднее недостижимо (как среднее на $\R$ без других ограничений), задача не имеет решения, что мы видели на шаге 2.
+	
+	\paragraph{Частные случаи.}
+	\begin{center}\small
+		\begin{tabular}{@{}p{4.1cm}p{3.1cm}p{5.6cm}@{}}
+			\toprule
+			\textbf{Наблюдаемая $A(x)$} & \textbf{Носитель} & \textbf{Результат}\\
+			\midrule
+			$A\equiv0$ & $[a,b]$ & равномерное\\
+			$A=x$ & $[0,\infty)$ & экспоненциальное, $\beta=1/\mu$\\
+			$A=(x-\mu)^2$ & $\R$ & нормальное, $\beta=\frac1{2\sigma^2}$\\
+			$A=E(x)$, энергия & фазовое пространство & распределение Больцмана, $\beta=1/k_BT$\\
+			\bottomrule
+		\end{tabular}
+	\end{center}
+	Для нескольких наблюдаемых сразу $q_\beta\propto m\,e^{-\sum_k\beta_kA_k}$, а условия $-\partial\ln Z/\partial\beta_k=\bar A_k$ определяют все $\beta_k$. Среднее и дисперсия неизвестны оба: берутся $A_1=x$, $A_2=x^2$ и два множителя.
+	
+	\paragraph{Энтропия как преобразование Лежандра.} Для $q_\beta$ имеем $H=\beta\T\bar A+\ln Z$, и
+	\begin{equation}
+		S(\bar A)=\min_\beta\big[\beta\T\bar A+\psi(\beta)\big],\qquad \nabla_{\bar A}S=\beta,\qquad \nabla^2_{\bar A}S=-\Sigma^{-1}\prec0 .
+	\end{equation}
+	Для $A=E$ получаем $dS/dE=1/T$, то есть определение температуры. Матрица $\Sigma$ является и информацией Фишера по параметру $\beta$.
+	
+	\paragraph{Численное решение.} Уравнение $\E_\beta[A]=\bar A$ решается методом Ньютона, якобиан которого равен $-\Sigma$:
+	\[
+	\beta\ \leftarrow\ \beta+\Sigma(\beta)^{-1}\big(\E_\beta[A]-\bar A\big).
+	\]
+	Метод сходится быстро, потому что задача выпуклая.
+	
+	\section{Двойственность: максимум энтропии $=$ максимум правдоподобия}\label{sec:maxent-mle}
+	
+	Семейство $\{q_\beta\}$ --- экспоненциальное. Для выборки $x_1,\dots,x_N$ положим $\bar A_N=\frac1N\sum_iA(x_i)$. Тогда
+	\[
+	\ellb_N(\beta)=\frac1N\sum_i\ln q_\beta(x_i)=\text{const}-\beta\T\bar A_N-\ln Z(\beta),
+	\]
+	где константа $\frac1N\sum_i\ln m(x_i)$ от $\beta$ не зависит. Градиент $-\bar A_N-\nabla\psi=-\bar A_N+\E_\beta[A]$ обращается в нуль при
+	\begin{equation}\label{eq:moment-match}
+		\E_{q_{\hat\beta}}[A]=\bar A_N .
+	\end{equation}
+	Это те же уравнения, что в задаче максимальной энтропии с $\bar A=\bar A_N$. Две постановки --- «наименее предвзятое распределение с заданными средними» и «лучшая подгонка в экспоненциальном семействе» --- дают один и тот же $\hat\beta$.
+	
+	\paragraph{Гауссиана и правдоподобие.} Пусть истинная плотность $p_0$ неизвестна, но имеет среднее $\mu_0$ и дисперсию $\sigma_0^2$. Подгоняем гауссово семейство $\mathcal{N}(\mu,\sigma^2)$. Предел среднего логарифма правдоподобия равен
+	\[
+	\int p_0\ln\mathcal{N}(x\mid\mu,\sigma^2)\,dx=-\tfrac12\ln(2\pi\sigma^2)-\frac{\sigma_0^2+(\mu_0-\mu)^2}{2\sigma^2},
+	\]
+	и он максимален при $\mu=\mu_0$, $\sigma^2=\sigma_0^2$. Гауссово правдоподобие «видит» только два момента, поэтому, если известны только они, гауссиана --- наименее предвзятый выбор.
+	
+	\section{Оговорки}
+	
+	\begin{warning}
+		\begin{itemize}
+			\item \textbf{Выбор $A$ --- это модельное допущение.} Принцип не говорит, какие наблюдаемые фиксировать. «Никакой другой информации» верно лишь относительно выбранных $A$ и меры $m$.
+			\item \textbf{Зависимость от меры.} Дифференциальная энтропия не инвариантна к замене переменных $x\to f(x)$, поэтому результат «гауссиана» верен при равномерной базовой мере по $x$. Для другой параметризации максимизируют $-\int p\ln\frac pm\,dx$ с соответствующей $m$.
+			\item \textbf{Шумные моменты.} Если $\bar A_N$ оценено по конечной выборке, точное совпадение моментов даёт переобучение. Ослабление условия до $\|\E_p[A]-\bar A_N\|\le\varepsilon$ даёт регуляризацию.
+			\item \textbf{Центральная предельная теорема} --- динамическое объяснение частоты гауссианы: нормированные суммы независимых величин с фиксированной дисперсией приближаются к распределению максимальной энтропии при этих условиях.
+		\end{itemize}
+	\end{warning}
+	
+	\begin{keypoint}
+		При заданных нормировке, среднем и дисперсии распределение с максимальной энтропией --- нормальное. В общем случае это распределение Гиббса $q_\beta\propto m\,e^{-\beta\T A}$. Оно же --- решение максимизации правдоподобия в экспоненциальном семействе, где $\hat\beta$ подбирается так, чтобы модельные средние совпали с выборочными.
+	\end{keypoint}
+	
+	\begin{selfcheck}
+		\begin{enumerate}
+			\item Почему на $\R$ нельзя найти максимум энтропии при заданном только среднем?
+			\item Какое распределение даёт максимум энтропии на $[0,\infty)$ при заданном среднем, и чему равно $\beta$?
+			\item Почему условие $\E_{q_\beta}[A]=\bar A_N$ является условием максимума правдоподобия?
+		\end{enumerate}
+	\end{selfcheck}
+	
+	% =====================================================================
+	\part{Скрытые переменные}
+	
+	\chapter{Скрытая (латентная) переменная}\label{ch:latent}
+	
+	Под «скрытым параметром» в функции правдоподобия обычно понимают \emph{скрытую (латентную) переменную} $z$: величину, которая участвует в модели, но в данных не наблюдается. Её вводят, чтобы описывать сложные распределения через простые и учитывать неизвестную структуру или пропуски в данных. Этим она отличается от обычного параметра $\theta$: $\theta$ одно на всю выборку, а $z_i$ своё для каждого наблюдения, их число растёт вместе с $N$. Поэтому $\theta$ \emph{оценивают}, а $z_i$ \emph{усредняют} (суммируют) или находят их апостериорное распределение.
+	
+	\section{Модель с скрытой переменной}
+	
+	\begin{params}[гл.~\ref{ch:latent}]
+		$x_i$ & наблюдаемые данные, $i=1,\dots,N$ & $m\times1$ & $x_i\in\R^m$\\
+		$z_i$ & скрытая переменная $i$-го наблюдения & дискр.: скаляр; непр.: $k\times1$ & $z_i\in\{1,\dots,K\}$ или $z_i\in\R^k$\\
+		$\theta$ & глобальные параметры, общие для всех наблюдений & $d\times1$ & $\theta\in\Theta\subseteq\R^d$\\
+		$K$ & число скрытых состояний (компонент) & скаляр & $K\in\N$, $K\ge2$\\
+		$\pi_k$ & вероятность состояния $k$, $p(z=k\mid\theta)$ & скаляр & $\pi_k\in[0,1]$, $\sum_k\pi_k=1$\\
+		$\mu_k,\ \sigma_k^2$ & среднее и дисперсия $k$-й компоненты (одномерный случай) & скаляры, $[x]$ и $[x]^2$ & $\mu_k\in\R$, $\sigma_k^2>0$\\
+	\end{params}
+	
+	Модель задаётся в два шага: природа выбирает $z$, затем при данном $z$ порождает $x$:
+	\begin{equation}\label{eq:joint}
+		p(x,z\mid\theta)=p(z\mid\theta)\,p(x\mid z,\theta).
+	\end{equation}
+	Мы видим только $x$, поэтому правдоподобие получается маргинализацией (формулы (\ref{eq:lat-disc}), (\ref{eq:lat-int})):
+	\[
+	L(\theta)=\prod_{i=1}^{N}\sum_{k=1}^{K}\pi_k\,p(x_i\mid z_i=k,\theta)\qquad\text{или}\qquad L(\theta)=\prod_{i=1}^{N}\int p(z\mid\theta)\,p(x_i\mid z,\theta)\,dz.
+	\]
+	
+	\begin{example}[Смесь гауссиан]
+		\[
+		p(x\mid\theta)=\sum_{k=1}^{K}\pi_k\,\mathcal{N}(x\mid\mu_k,\sigma_k^2),\qquad\theta=\{\pi_k,\mu_k,\sigma_k^2\}_{k=1}^K .
+		\]
+		Скрытая переменная --- номер компоненты, из которой пришла точка. Гауссиана --- распределение максимальной энтропии при заданных среднем и дисперсии (гл.~\ref{ch:maxent}), она одногорбая; смесь же может быть многогорбой и при достаточно большом $K$ приближает почти любую плотность.
+	\end{example}
+	
+	\section{Зачем вводят скрытые переменные}
+	
+	\begin{enumerate}[label=(\alph*)]
+		\item \textbf{Сложное распределение из простых.} Смесь из пункта выше.
+		\item \textbf{Скрытая структура --- и есть цель.} Кластеры (метка $z$), состояния в скрытой марковской модели, факторы в факторном анализе, темы в тематическом моделировании. Апостериорное распределение $p(z\mid x,\theta)$ отвечает на вопрос «какому состоянию соответствует эта точка».
+		\item \textbf{Пропущенные и цензурированные данные.} Если часть значений не наблюдалась, их объявляют скрытыми и интегрируют по ним (как интервальные данные в разд.~\ref{ch:lik}.3).
+		\item \textbf{Вычислительное удобство.} Логарифм «полного» правдоподобия, где $z$ известно, раскладывается в простую сумму: $\ln p(x,z\mid\theta)=\sum_i\big[\ln\pi_{z_i}+\ln p(x_i\mid z_i,\theta)\big]$. Это использует EM-алгоритм (гл.~\ref{ch:em}).
+		\item \textbf{Порождающие модели.} В вариационных автокодировщиках $z\in\R^k$ --- сжатое представление данных, а $p(x\mid z,\theta)$ --- декодер (нейросеть).
+	\end{enumerate}
+	
+	\section{Цена: логарифм суммы}
+	
+	После маргинализации логарифм перестаёт «проходить» сквозь сумму:
+	\begin{equation}\label{eq:loglik-latent}
+		\ell(\theta)=\sum_{i=1}^{N}\ln\sum_{k=1}^{K}\pi_k\,p(x_i\mid z_i=k,\theta).
+	\end{equation}
+	Функция $\ell$ становится невыпуклой (в отличие от экспоненциальных семейств, гл.~\ref{ch:maxent}), имеет локальные максимумы, а явного решения нет.
+	
+	\section{Подводные камни}
+	
+	\begin{warning}
+		\begin{itemize}
+			\item \textbf{Неидентифицируемость.} Перестановка компонент (label switching) не меняет $L$, поэтому метки $k$ определены только с точностью до перестановки. Это нарушает (A1) теоремы~\ref{thm:consist}, и сходится само распределение, а не метки.
+			\item \textbf{Вырождение.} В гауссовой смеси при $\mu_k=x_i$ и $\sigma_k^2\to0$ плотность $\to\infty$ и $L\to\infty$, хотя модель бессмысленна. Нужны нижняя граница на $\sigma_k^2$ или априорное распределение.
+			\item \textbf{Выбор $K$.} Правдоподобие всегда растёт с $K$, поэтому $K$ выбирают по информационным критериям (AIC, BIC, разд.~\ref{sec:codelength}) или кросс-валидацией.
+			\item \textbf{Локальные максимумы.} Нужны несколько случайных запусков или осмысленная инициализация.
+			\item \textbf{Интерпретация.} Скрытая переменная --- часть модели, а не факт о мире. Модель с $K=3$ не доказывает, что в природе три класса.
+		\end{itemize}
+	\end{warning}
+	
+	\begin{selfcheck}
+		\begin{enumerate}
+			\item Чем скрытая переменная $z_i$ отличается от параметра $\theta$ и почему с ними обращаются по-разному?
+			\item Почему логарифм правдоподобия смеси невыпуклый?
+			\item Почему правдоподобие нельзя использовать для выбора числа компонент $K$?
+		\end{enumerate}
+	\end{selfcheck}
+	
+	% =====================================================================
+	\chapter{EM-алгоритм}\label{ch:em}
+	
+	EM (Expectation--Maximization, Dempster, Laird, Rubin, 1977) --- это \textbf{метод оценки параметров} $\theta$ по максимуму правдоподобия в моделях со скрытыми переменными. Он \emph{не является алгоритмом классификации}: классификацией (точнее, кластеризацией) он становится только в одном из применений, когда $z$ --- номер класса, и то лишь после дополнительного шага (разд.~\ref{sec:em-notclf}).
+	
+	\section{Основное разложение}
+	
+	\begin{params}[гл.~\ref{ch:em}]
+		$q(z)$ & вспомогательное распределение скрытой переменной & скаляр (на значение $z$) & $q\ge0$, $\sum_zq=1$ (или $\int q=1$)\\
+		$\mathcal{F}(q,\theta)$ & нижняя оценка (ELBO) логарифма правдоподобия & скаляр & $\mathcal{F}\le\ell(\theta)$\\
+		$H[q]$ & энтропия $q$, $-\sum_zq\ln q$ & скаляр & $[0,\ln K]$ в дискретном случае\\
+		$r_{ik}$ & ответственность $k$-й компоненты за точку $x_i$, $p(z_i=k\mid x_i,\theta)$ & $N\times K$, скаляр на пару & $r_{ik}\in[0,1]$, $\sum_kr_{ik}=1$\\
+		$N_k$ & эффективное число точек в компоненте $k$, $\sum_ir_{ik}$ & скаляр & $N_k\in[0,N]$, $\sum_kN_k=N$\\
+		$\theta^{\text{ст}},\ \theta^{\text{нов}}$ & параметры до и после шага & $d\times1$ & $\Theta$\\
+	\end{params}
+	
+	Для одной точки $x$ и любого распределения $q(z)$ имеем $p(x,z\mid\theta)=p(z\mid x,\theta)\,p(x\mid\theta)$, откуда $\ln p(x\mid\theta)=\ln p(x,z\mid\theta)-\ln p(z\mid x,\theta)$. Усредняя по $q$ и прибавляя-вычитая $\E_q[\ln q]$:
+	\begin{equation}\label{eq:em-decomp}
+		\ell(\theta)=\mathcal{F}(q,\theta)+\KL{q}{p(z\mid x,\theta)},\qquad
+		\mathcal{F}(q,\theta)=\E_q\big[\ln p(x,z\mid\theta)\big]+H[q].
+	\end{equation}
+	Для выборки всё суммируется по $i$ (свой $q_i$ на каждую точку). Так как $\mathrm{KL}\ge0$ (лемма~\ref{lem:gibbs}), $\mathcal{F}\le\ell$, а равенство достигается при $q=p(z\mid x,\theta)$.
+	
+	\section{Два шага}
+	
+	\begin{itemize}
+		\item \textbf{E-шаг.} При фиксированном $\theta$ взять $q=p(z\mid x,\theta)$ (при этом $\mathcal{F}=\ell$). Для смеси
+		\begin{equation}\label{eq:estep}
+			r_{ik}=\frac{\pi_k\,p(x_i\mid z=k,\theta)}{\sum_{j=1}^{K}\pi_j\,p(x_i\mid z=j,\theta)} .
+		\end{equation}
+		\item \textbf{M-шаг.} При фиксированном $q$ максимизировать $\E_q[\ln p(x,z\mid\theta)]$ по $\theta$ ($H[q]$ от $\theta$ не зависит).
+	\end{itemize}
+	
+	\paragraph{M-шаг для гауссовой смеси (одномерный случай).} Максимизируем $\sum_i\sum_kr_{ik}\big[\ln\pi_k+\ln\mathcal{N}(x_i\mid\mu_k,\sigma_k^2)\big]$. По $\pi_k$ при $\sum\pi_k=1$ (лагранжиан): $N_k/\pi_k=\lambda$, откуда $\pi_k=N_k/N$. По $\mu_k$ и $\sigma_k^2$ получается взвешенный вариант выборочных среднего и дисперсии (пример~\ref{ex:norm}):
+	\begin{equation}\label{eq:mstep}
+		\pi_k=\frac{N_k}{N},\qquad
+		\mu_k=\frac1{N_k}\sum_{i=1}^{N}r_{ik}\,x_i,\qquad
+		\sigma_k^2=\frac1{N_k}\sum_{i=1}^{N}r_{ik}\,(x_i-\mu_k)^2 .
+	\end{equation}
+	
+	\begin{theorem}[Монотонность]\label{thm:em-mono}
+		Пусть $q=p(z\mid x,\theta^{\text{ст}})$ (E-шаг), а $\theta^{\text{нов}}=\argmax_\theta\mathcal{F}(q,\theta)$ (M-шаг). Тогда $\ell(\theta^{\text{нов}})\ge\ell(\theta^{\text{ст}})$.
+	\end{theorem}
+	\begin{proof}
+		\[
+		\ell(\theta^{\text{нов}})\ \ge\ \mathcal{F}(q,\theta^{\text{нов}})\ \ge\ \mathcal{F}(q,\theta^{\text{ст}})\ =\ \ell(\theta^{\text{ст}}).
+		\]
+		Первое неравенство --- из (\ref{eq:em-decomp}) и $\mathrm{KL}\ge0$, второе --- определение M-шага, равенство --- выбор $q$ на E-шаге.
+	\end{proof}
+	
+	Правдоподобие не убывает, и алгоритм сходится к стационарной точке, как правило к \emph{локальному} максимуму, не обязательно глобальному (разд.~\ref{ch:latent}.4). Итерации повторяют до стабилизации $\ell$.
+	
+	\paragraph{Экспоненциальные семейства.} Если $p(x,z\mid\theta)$ принадлежит экспоненциальному семейству (разд.~\ref{sec:maxent-general}), M-шаг сводится к совпадению средних: модельные моменты приравниваются к моментам при апостериорных весах, $\E_{\theta}[A]=\E_q[A]$ (ср.\ (\ref{eq:moment-match})).
+	
+	\section{EM --- не классификатор}\label{sec:em-notclf}
+	
+	EM лишь подбирает $\theta$. Что сказать про точку $x_i$, он сам не решает. Классификация получается отдельным, последним шагом по обученной модели:
+	\[
+	\hat z_i=\argmax_k\,r_{ik}\qquad(\text{жёсткая кластеризация}),
+	\]
+	а если оставить $r_{ik}$ как есть, получается \emph{мягкая} кластеризация: точка принадлежит компонентам с долями $r_{ik}$.
+	
+	\begin{center}\small
+		\begin{tabular}{@{}p{3.6cm}p{5.2cm}p{5.2cm}@{}}
+			\toprule
+			& \textbf{Классификация (с учителем)} & \textbf{Кластеризация через EM}\\
+			\midrule
+			Метки в обучении & известны, $y_i$ & неизвестны, $z_i$ скрыты\\
+			Нахождение $\theta$ & обычный максимум правдоподобия, часто явный & EM, итерации, локальный максимум\\
+			Смысл классов & задан человеком & выводится из структуры данных\\
+			Соответствие реальным классам & есть по построению & нет гарантии, метки с точностью до перестановки\\
+			\bottomrule
+		\end{tabular}
+	\end{center}
+	
+	Если метки известны, получается обычный байесовский классификатор (гл.~\ref{ch:bayes}), и EM не нужен: оценки находятся в явном виде. EM по сути та же формула (\ref{eq:mstep}), только с мягкими весами $r_{ik}$ вместо жёстких $0/1$.
+	
+	\paragraph{Связь с k-means.} Возьмём гауссовы компоненты с \emph{общей фиксированной} ковариацией $\varepsilon I$ ($\varepsilon>0$) и равными $\pi_k$. При $\varepsilon\to0$ ответственность $r_{ik}$ стремится к $1$ для ближайшего к $x_i$ центра и к $0$ для остальных. Тогда M-шаг для $\mu_k$ превращается в среднее точек кластера, и получается алгоритм k-means. То есть k-means --- предельный случай EM для смеси гауссиан с жёсткими назначениями.
+	
+	\section{Где применяют EM помимо кластеризации}
+	
+	\begin{itemize}
+		\item \textbf{Пропущенные значения:} скрытыми объявляются недостающие компоненты $x$.
+		\item \textbf{Скрытые марковские модели:} алгоритм Баума--Велча --- это EM; $z$ --- состояние в момент времени.
+		\item \textbf{Факторный анализ и PPCA:} $z\in\R^k$ непрерывна, классов нет.
+		\item \textbf{Цензурированные данные} (разд.~\ref{ch:lik}.3).
+		\item \textbf{Полуконтролируемая классификация}: см.\ разд.~\ref{sec:em-bayes}.
+	\end{itemize}
+	
+	\begin{keypoint}
+		EM чередует E-шаг (вычислить ответственности $r_{ik}=p(z_i=k\mid x_i,\theta)$) и M-шаг (пересчитать $\theta$ по $r_{ik}$) и не уменьшает правдоподобие. Это метод оценки в моделях со скрытыми переменными; классификатором он становится лишь при чтении ответа $\hat z_i=\argmax_kr_{ik}$.
+	\end{keypoint}
+	
+	\begin{selfcheck}
+		\begin{enumerate}
+			\item Выведите разложение (\ref{eq:em-decomp}) и объясните, почему при $q=p(z\mid x,\theta)$ нижняя оценка касается $\ell$.
+			\item Почему EM не гарантирует глобальный максимум?
+			\item Как получить k-means из EM?
+		\end{enumerate}
+	\end{selfcheck}
+	
+	% =====================================================================
+	\part{Классификация}
+	
+	\chapter{Байесовская классификация}\label{ch:bayes}
+	
+	Задача классификации: по вектору признаков $x$ объекта назначить ему класс $y\in\{1,\dots,C\}$. Байесовский (генеративный) подход решает её в два этапа: (1) выбирает \emph{оптимальное решающее правило} в предположении, что распределения известны, (2) оценивает неизвестные распределения по выборке методом максимального правдоподобия.
+	
+	\begin{warning}
+		Здесь «байесовский» означает \emph{правило минимального риска}, а не оценку параметров через апостериорное распределение (разд.~\ref{sec:bayes-inference}). Оба используют формулу Байеса, но отвечают на разные вопросы.
+	\end{warning}
+	
+	\section{Постановка и критерий риска}
+	
+	\begin{params}[гл.~\ref{ch:bayes}]
+		$x$ & вектор признаков объекта & $m\times1$ & $x\in\R^m$\\
+		$y$ & истинный класс & скаляр & $y\in\{1,\dots,C\}$\\
+		$C$ & число классов & скаляр & $C\ge2$\\
+		$\pi_c$ & априорная вероятность класса $c$ & скаляр & $\pi_c\in[0,1]$, $\sum_c\pi_c=1$\\
+		$p(x\mid c)$ & плотность признаков внутри класса $c$ & скаляр, $1/[x]$ & $p\ge0$, $\int p\,dx=1$\\
+		$P(c\mid x)$ & апостериорная вероятность класса & скаляр & $[0,1]$, $\sum_cP(c\mid x)=1$\\
+		$a(x)$ & решающее правило (выбранный класс) & скаляр & $a(x)\in\{1,\dots,C\}$\\
+		$\lambda_{ca}$ & потеря, если истинный класс $c$, а выбран $a$ & матрица $C\times C$ & $\lambda_{ca}\ge0$, $\lambda_{cc}=0$\\
+		$R(a\mid x)$ & условный риск выбора $a$ при данном $x$ & скаляр & $R\ge0$\\
+		$R[a]$ & полный (средний) риск правила $a$ & скаляр & $R\ge0$\\
+		$\varepsilon^\ast$ & байесовская ошибка (минимальная вероятность ошибки) & скаляр & $[0,1)$\\
+	\end{params}
+	
+	Пара $(x,y)$ порождается с известными $\pi_c$ и $p(x\mid c)$. Нужно найти правило $a(x)$, минимизирующее средний риск
+	\begin{equation}\label{eq:risk}
+		R[a]=\E_{x,y}\big[\lambda_{y,a(x)}\big]=\int R\big(a(x)\mid x\big)\,p(x)\,dx,\qquad R(a\mid x)=\sum_{c=1}^C\lambda_{ca}\,P(c\mid x),
+	\end{equation}
+	где апостериорная вероятность класса по формуле Байеса равна
+	\begin{equation}\label{eq:bayes}
+		P(c\mid x)=\frac{\pi_c\,p(x\mid c)}{\sum_{j=1}^{C}\pi_j\,p(x\mid j)} .
+	\end{equation}
+	
+	\section{Решение}
+	
+	Риск --- интеграл неотрицательной функции, а выбор $a(x)$ в разных точках независим. Поэтому минимум достигается, если в каждой точке выбрать действие с наименьшим условным риском:
+	\begin{equation}\label{eq:bayes-rule}
+		\boxed{a^\ast(x)=\argmin_{a}\sum_{c=1}^{C}\lambda_{ca}\,\pi_c\,p(x\mid c)} .
+	\end{equation}
+	Знаменатель $p(x)$ общий для всех $a$ и на выбор не влияет.
+	
+	\paragraph{Потери 0--1.} Пусть $\lambda_{ca}=1$ при $c\ne a$ и $0$ иначе. Тогда $R(a\mid x)=1-P(a\mid x)$, и правило превращается в выбор наиболее вероятного класса:
+	\begin{equation}
+		a^\ast(x)=\argmax_{c}\ \pi_c\,p(x\mid c)=\argmax_cP(c\mid x).
+	\end{equation}
+	Минимальная достижимая вероятность ошибки (\emph{байесовская ошибка}):
+	\begin{equation}
+		\varepsilon^\ast=1-\int\max_cP(c\mid x)\,p(x)\,dx .
+	\end{equation}
+	Никакой классификатор не может её превзойти, поэтому байесовское правило --- эталон.
+	
+	\paragraph{Два класса и порог.} Пусть классы $0$ и $1$, $\lambda_{01}$ --- потеря, если истинный класс $0$, а выбран $1$ (ложная тревога), $\lambda_{10}$ --- потеря, если истинный класс $1$, а выбран $0$ (пропуск). Тогда $R(1\mid x)=\lambda_{01}P(0\mid x)$, $R(0\mid x)=\lambda_{10}P(1\mid x)$, и класс $1$ выбирается, когда $\lambda_{01}P(0\mid x)<\lambda_{10}P(1\mid x)$:
+	\begin{equation}\label{eq:threshold}
+		a^\ast(x)=1\iff \ln\frac{p(x\mid1)}{p(x\mid0)}>\ln\frac{\lambda_{01}\,\pi_0}{\lambda_{10}\,\pi_1}\iff P(1\mid x)>\frac{\lambda_{01}}{\lambda_{01}+\lambda_{10}} .
+	\end{equation}
+	Проверка здравым смыслом: чем дороже пропуск класса~1 ($\lambda_{10}$ больше), тем ниже порог по $P(1\mid x)$ и тем охотнее выбирается класс~1. При потерях 0--1 порог равен $\frac12$. Левая часть (\ref{eq:threshold}) --- логарифм отношения правдоподобий, сравниваемый с порогом.
+	
+	\begin{intuition}
+		Решение распадается на «что вероятно» ($P(c\mid x)$, зависит только от данных и модели) и «что дорого» ($\lambda_{ca}$, зависит от задачи). Вероятности оценивают один раз, а решение можно менять при смене цены ошибок или долей классов, не переобучая модель.
+	\end{intuition}
+	
+	\section{Пример: гауссовы классы с общей ковариацией}\label{sec:lda}
+	
+	\begin{params}[гауссовы классы]
+		$\mu_c$ & среднее класса $c$ & $m\times1$ & $\mu_c\in\R^m$\\
+		$\Sigma$ & общая ковариация классов & $m\times m$, симметричная & положительно определённая\\
+		$w$ & вектор весов линейной границы & $m\times1$ & $\R^m$\\
+		$b$ & смещение & скаляр & $\R$\\
+	\end{params}
+	
+	Пусть $p(x\mid c)=\mathcal{N}(x\mid\mu_c,\Sigma)$. Для двух классов
+	\[
+	\ln\frac{p(x\mid1)}{p(x\mid0)}=-\tfrac12(x-\mu_1)\T\Sigma^{-1}(x-\mu_1)+\tfrac12(x-\mu_0)\T\Sigma^{-1}(x-\mu_0).
+	\]
+	Квадратичные члены $x\T\Sigma^{-1}x$ сокращаются благодаря общей $\Sigma$, и остаётся линейная функция. Используя $\mu_1\T\Sigma^{-1}\mu_1-\mu_0\T\Sigma^{-1}\mu_0=(\mu_1+\mu_0)\T\Sigma^{-1}(\mu_1-\mu_0)$, получаем
+	\begin{equation}\label{eq:lda-logit}
+		\ln\frac{P(1\mid x)}{P(0\mid x)}=w\T x+b,\qquad w=\Sigma^{-1}(\mu_1-\mu_0),\qquad b=-\tfrac12(\mu_1+\mu_0)\T\Sigma^{-1}(\mu_1-\mu_0)+\ln\frac{\pi_1}{\pi_0}.
+	\end{equation}
+	Отсюда
+	\begin{equation}\label{eq:lda-sigmoid}
+		P(y=1\mid x)=\sigma(w\T x+b),\qquad \sigma(z)=\frac1{1+e^{-z}},\qquad a^\ast(x)=1\iff w\T x+b>0\ \ (\text{потери 0--1}).
+	\end{equation}
+	Граница между классами --- гиперплоскость (линейный дискриминантный анализ, LDA). Если у классов разные $\Sigma_c$, квадратичные члены не сокращаются и граница становится квадратичной (QDA).
+	
+	Форма (\ref{eq:lda-sigmoid}) --- ровно та, которую в гл.~\ref{ch:logreg} постулирует логистическая регрессия. Более общо она возникает для любых классов вида $p(x\mid c)=h(x)\exp(\theta_c\T x-\psi(\theta_c))$ (экспоненциальное семейство с общим $h$): логарифм отношения плотностей равен $(\theta_1-\theta_0)\T x-(\psi(\theta_1)-\psi(\theta_0))$ и линеен по $x$.
+	
+	\section{Обучение: оценка параметров по выборке}\label{sec:bayes-train}
+	
+	Для выборки $\{(x_i,y_i)\}_{i=1}^N$ параметры $\theta=\{\pi_c,\theta_c\}$ находят по максимуму \emph{совместного} правдоподобия $p(x,y\mid\theta)$:
+	\begin{equation}\label{eq:joint-lik}
+		L(\theta)=\prod_{i=1}^{N}\pi_{y_i}\,p(x_i\mid y_i,\theta_{y_i}),\qquad
+		\ell(\theta)=\sum_{i=1}^{N}\big[\ln\pi_{y_i}+\ln p(x_i\mid y_i,\theta_{y_i})\big].
+	\end{equation}
+	
+	\begin{params}[обучение]
+		$N,\ N_c$ & число объектов всего и в классе $c$ & скаляры & $N_c\in[0,N]$, $\sum_cN_c=N$\\
+		$\theta_c$ & параметры плотности класса $c$ & $d_c\times1$ & $\Theta_c$\\
+		$\hat\pi_c,\hat\mu_c,\hat\Sigma$ & оценки максимального правдоподобия & скаляр, $m\times1$, $m\times m$ & как у параметров\\
+	\end{params}
+	
+	Логарифм раскладывается по классам, поэтому задачи для разных $\theta_c$ независимы, а для $\pi_c$ это максимизация $\sum_cN_c\ln\pi_c$ при $\sum\pi_c=1$. Для гауссовых классов решение явное (это условия совпадения моментов из разд.~\ref{sec:maxent-mle}):
+	\begin{equation}\label{eq:lda-mle}
+		\hat\pi_c=\frac{N_c}{N},\qquad
+		\hat\mu_c=\frac1{N_c}\sum_{i:\,y_i=c}x_i,\qquad
+		\hat\Sigma=\frac1N\sum_{i=1}^{N}(x_i-\hat\mu_{y_i})(x_i-\hat\mu_{y_i})\T .
+	\end{equation}
+	
+	\paragraph{Наивный байес.} Допустим, что признаки внутри класса независимы. Для бинарных признаков $x_j\in\{0,1\}$ ($j=1,\dots,m$):
+	\[
+	p(x\mid c)=\prod_{j=1}^{m}\theta_{cj}^{x_j}(1-\theta_{cj})^{1-x_j},\qquad\theta_{cj}=\Pb(x_j=1\mid c)\in(0,1).
+	\]
+	Оценки максимального правдоподобия --- частоты $\hat\theta_{cj}=n_{cj}/N_c$, где $n_{cj}$ --- число объектов класса $c$ с $x_j=1$. На практике применяют сглаживание $\hat\theta_{cj}=\frac{n_{cj}+\alpha}{N_c+2\alpha}$ при $\alpha>0$ (Лаплас: $\alpha=1$), чтобы нулевые частоты не обнуляли произведение.
+	
+	\section{Где здесь EM}\label{sec:em-bayes}
+	
+	Сам байесовский классификатор EM не использует: решающее правило (\ref{eq:bayes-rule}) не содержит итераций. EM входит в его \emph{обучение} в трёх случаях, когда часть информации скрыта. Если все метки и признаки известны, достаточно явных формул (\ref{eq:lda-mle}).
+	
+	\begin{params}[EM в классификаторе]
+		$N_L,\ N_U$ & число размеченных и неразмеченных объектов & скаляры & $N=N_L+N_U$, $N_U\ge0$\\
+		$r_{ic}$ & вес класса $c$ для объекта $i$ & скаляр на пару & $[0,1]$, $\sum_cr_{ic}=1$\\
+		$K_c$ & число подкомпонент внутри класса $c$ & скаляр & $K_c\ge1$\\
+		$w_{ck},\mu_{ck},\sigma_{ck}^2$ & вес, среднее, дисперсия $k$-й подкомпоненты класса $c$ & скаляры & $w_{ck}\in[0,1]$, $\sum_kw_{ck}=1$, $\sigma_{ck}^2>0$\\
+		$\gamma$ & вес неразмеченной части в $\ell$ & скаляр & $\gamma\in[0,1]$\\
+	\end{params}
+	
+	\textbf{(а) Метки известны лишь у части данных.} Для размеченных точек метка входит в правдоподобие как есть, для неразмеченных класс скрыт, и по нему суммируют:
+	\[
+	\ell=\sum_{i\in L}\ln\big[\pi_{y_i}\,p(x_i\mid y_i,\theta_{y_i})\big]+\gamma\sum_{i\in U}\ln\sum_{c=1}^{C}\pi_c\,p(x_i\mid c,\theta_c).
+	\]
+	Второе слагаемое содержит логарифм суммы, поэтому применяют EM: на E-шаге для неразмеченных $r_{ic}=\frac{\pi_c\,p(x_i\mid c,\theta_c)}{\sum_j\pi_j\,p(x_i\mid j,\theta_j)}$, для размеченных $r_{ic}=1$ при $c=y_i$ и $0$ иначе. M-шаг --- формулы (\ref{eq:lda-mle}) с мягкими весами: $N_c=\sum_ir_{ic}$, $\hat\pi_c=N_c/N$, $\hat\mu_c=\frac1{N_c}\sum_ir_{ic}x_i$. Так устроен наивный байесовский классификатор текстов с неразмеченными документами (Nigam и др., 2000). Неразмеченные данные не всегда помогают: если кластеры не совпадают с классами (модель неверна), точность может упасть, поэтому вес $\gamma$ подбирают по проверочной выборке.
+	
+	\textbf{(б) Плотность класса многогорбая.} Метки известны, но один класс состоит из нескольких групп:
+	\[
+	p(x\mid c)=\sum_{k=1}^{K_c}w_{ck}\,\mathcal{N}(x\mid\mu_{ck},\sigma_{ck}^2).
+	\]
+	Скрытая переменная --- номер подкомпоненты внутри класса, EM применяют отдельно в каждом классе (смешанный дискриминантный анализ, Hastie, Tibshirani, 1996).
+	
+	\textbf{(в) Пропущены значения признаков.} Пропущенный $x_{ij}$ считается скрытым и усредняется по текущей модели; для наивного байеса, где признаки независимы внутри класса, E-шаг дешёвый.
+	
+	\section{Связь с функцией правдоподобия}
+	
+	\begin{itemize}
+		\item \textbf{Решающее правило} (\ref{eq:bayes-rule}) функцией правдоподобия не является: это минимизация риска. Правдоподобие классов $p(x\mid c)$ входит в него как составная часть.
+		\item \textbf{Обучение} --- это максимум правдоподобия, \emph{генеративный} вариант: максимизируется совместное правдоподобие $p(x,y)$.
+		\item \textbf{Оптимальность.} Если $p(x\mid c)$ и $\pi_c$ оценены состоятельно (теорема~\ref{thm:consist}), правило с оценёнными параметрами сходится к байесовскому. Если модель плотностей неверна (классы не гауссовы), правило перестаёт быть оптимальным.
+	\end{itemize}
+	
+	\begin{keypoint}
+		Байесовское правило $a^\ast(x)=\argmin_a\sum_c\lambda_{ca}\pi_cp(x\mid c)$ оптимально по риску и при потерях 0--1 выбирает класс с максимальной апостериорной вероятностью. При гауссовых классах с общей $\Sigma$ апостериорная вероятность имеет вид $\sigma(w\T x+b)$. Параметры оцениваются максимизацией совместного правдоподобия в явном виде; EM нужен лишь при скрытых данных.
+	\end{keypoint}
+	
+	\begin{selfcheck}
+		\begin{enumerate}
+			\item Почему байесовская ошибка $\varepsilon^\ast$ нижняя граница для любого классификатора?
+			\item Что меняется в правиле (\ref{eq:threshold}), если пропуск класса $1$ втрое дороже ложной тревоги?
+			\item Почему в LDA граница линейна, а в QDA квадратична?
+		\end{enumerate}
+	\end{selfcheck}
+	
+	% =====================================================================
+	\chapter{Логистическая регрессия}\label{ch:logreg}
+	
+	Логистическая регрессия --- линейный классификатор, который не только относит объект к классу, но и оценивает условную вероятность $P(y=1\mid x)$. Это \emph{дискриминативный} подход: моделируется сразу $P(y\mid x)$, а не $p(x\mid c)$. Обучение --- максимизация \emph{условного} правдоподобия, то есть всё то же правдоподобие, но другого распределения.
+	
+	\section{Постановка и модель}
+	
+	\begin{params}[гл.~\ref{ch:logreg}]
+		$x_i$ & вектор признаков объекта $i$ & $m\times1$ & $x_i\in\R^m$\\
+		$y_i$ & метка класса & скаляр & $y_i\in\{0,1\}$\\
+		$N$ & число объектов & скаляр & $N\ge1$\\
+		$w$ & вектор весов & $m\times1$ & $\R^m$\\
+		$b$ & смещение (можно включить в $w$, добавив константный признак $1$) & скаляр & $\R$\\
+		$z_i$ & логит (линейная оценка) $w\T x_i+b$ & скаляр & $\R$\\
+		$\sigma(z)$ & сигмоида $1/(1+e^{-z})$ & скаляр & $(0,1)$\\
+		$p_i$ & модельная вероятность $P(y_i=1\mid x_i)=\sigma(z_i)$ & скаляр & $(0,1)$\\
+		$X,\ \mathbf{y},\ \mathbf{p}$ & матрица признаков, вектор меток, вектор вероятностей & $N\times m$, $N\times1$, $N\times1$ & $\mathbf{y}\in\{0,1\}^N$\\
+	\end{params}
+	
+	Не моделируя $p(x\mid c)$, задают апостериорную вероятность линейной моделью через сигмоиду:
+	\begin{equation}\label{eq:logreg-model}
+		P(y=1\mid x;w,b)=\sigma(w\T x+b),\qquad\text{то есть}\qquad\ln\frac{P(1\mid x)}{P(0\mid x)}=w\T x+b .
+	\end{equation}
+	Логит $\ln\frac P{1-P}$ линеен по признакам. Решающее правило: $\hat y=1$, если $p>\frac12$, то есть $w\T x+b>0$. Для другого порога (разд.~\ref{sec:bayes-rule-lr}) сдвигают $b$ или меняют порог по $P$.
+	
+	\paragraph{Почему не линейная регрессия.} Линейная модель $\hat y=w\T x+b$ даёт значения вне $[0,1]$ и предполагает нормальную ошибку, тогда как $y\in\{0,1\}$ имеет распределение Бернулли. Сигмоида переводит $\R\to(0,1)$.
+	
+	\paragraph{Свойства сигмоиды.} $\sigma(-z)=1-\sigma(z)$, $\sigma'(z)=\sigma(z)\,(1-\sigma(z))$, $\sigma(0)=\frac12$, $\sigma(z)\to0$ при $z\to-\infty$ и $\to1$ при $z\to+\infty$.
+	
+	\paragraph{Геометрия.} Граница $\{x:w\T x+b=0\}$ --- гиперплоскость. Знаковое расстояние от $x$ до неё $d(x)=\frac{w\T x+b}{\|w\|_2}$, и $z=\|w\|_2\,d(x)$. Уверенность модели растёт и с удалением от границы, и с ростом $\|w\|_2$.
+	
+	\paragraph{Интерпретация коэффициентов.} Шансы (odds) равны $\frac{P(1\mid x)}{P(0\mid x)}=e^{z}$. Если признак $x_j$ вырос на 1 при прочих равных, шансы умножаются на $e^{w_j}$ (отношение шансов).
+	
+	\paragraph{Связь с байесовским классификатором.} По (\ref{eq:lda-sigmoid}) эта форма точно соответствует гауссовым классам с общей ковариацией, и вообще любому экспоненциальному семейству с общим $h(x)$. Но логистическая регрессия гауссовости не требует: она постулирует только линейность логита.
+	
+	\section{Правдоподобие и функция потерь}
+	
+	Для одного объекта $P(y_i\mid x_i)=p_i^{\,y_i}(1-p_i)^{1-y_i}$ (распределение Бернулли с параметром $p_i$). Для независимых объектов \emph{условное} правдоподобие и его логарифм:
+	\begin{equation}\label{eq:logreg-lik}
+		L(w,b)=\prod_{i=1}^{N}p_i^{\,y_i}(1-p_i)^{1-y_i},\qquad
+		\ell(w,b)=\sum_{i=1}^{N}\big[y_i\ln p_i+(1-y_i)\ln(1-p_i)\big]=\sum_{i=1}^{N}\big[y_iz_i-\ln(1+e^{z_i})\big].
+	\end{equation}
+	Последнее равенство: $\ln\sigma(z)=-\ln(1+e^{-z})=z-\ln(1+e^z)$ и $\ln(1-\sigma(z))=-\ln(1+e^z)$.
+	
+	\paragraph{Логистическая потеря.} Функция $-\ell/N$ --- \emph{логистическая функция потерь}, она же бинарная кросс-энтропия между эмпирическим распределением меток и моделью (ср.\ (\ref{eq:ell-ce})). Минимизация $-\ell$ --- это $\min\KL{\hat p(y\mid x)}{p_{w,b}(y\mid x)}$ с точностью до константы.
+	
+	\paragraph{Запись через отступ.} При метках $y_i'=2y_i-1\in\{-1,+1\}$ и отступе $M_i=y_i'z_i$ получаем $P(y_i'\mid x_i)=\sigma(M_i)$ и
+	\[
+	-\ell=\sum_{i=1}^N\ln\big(1+e^{-M_i}\big),
+	\]
+	гладкую выпуклую оценку сверху для числа ошибок $[M_i<0]$ (с точностью до масштаба $\ln2$).
+	
+	\section{Градиент, вогнутость и совпадение моментов}
+	
+	\begin{params}[градиент и гессиан]
+		$S$ & диагональная матрица, $S_{ii}=p_i(1-p_i)$ & $N\times N$ & диагональ $\in(0,\tfrac14]$\\
+		$\psi(z)$ & $\ln(1+e^z)$, логарифм нормировки Бернулли & скаляр & $(0,\infty)$\\
+	\end{params}
+	
+	Производная по $z_i$: $\frac{\partial\ell}{\partial z_i}=y_i-\sigma(z_i)=y_i-p_i$. Отсюда
+	\begin{equation}\label{eq:logreg-grad}
+		\begin{gathered}
+			\nabla_w\ell=\sum_{i=1}^{N}(y_i-p_i)\,x_i=X\T(\mathbf{y}-\mathbf{p}),\qquad
+			\nabla_b\ell=\sum_{i=1}^{N}(y_i-p_i),\\
+			\nabla^2_w\ell=-\sum_{i=1}^{N}p_i(1-p_i)\,x_ix_i\T=-X\T SX\ \preceq0 .
+		\end{gathered}
+	\end{equation}
+	Гессиан отрицательно полуопределён, поэтому $\ell$ \textbf{вогнута}: локальных максимумов, кроме глобальных, нет. Это удобно, в отличие от смесей (гл.~\ref{ch:latent}). Простая форма градиента не случайна: распределение Бернулли в экспоненциальной форме $P(y\mid z)=\exp\big(yz-\psi(z)\big)$ имеет $\psi'(z)=\sigma(z)=\E[y]$, $\psi''(z)=\sigma(1-\sigma)=\Var(y)>0$, и логит --- его канонический параметр.
+	
+	\textbf{Условие максимума.} $X\T(\mathbf{y}-\mathbf{p})=0$, то есть $\sum_ip_ix_i=\sum_iy_ix_i$ (и $\sum_ip_i=\sum_iy_i$): модельное среднее признаков совпадает с наблюдаемым. Это условие (\ref{eq:moment-match}): логистическая регрессия --- модель максимальной энтропии при ограничениях на средние признаков.
+	
+	\begin{warning}
+		Выпуклость минимизируемой потери означает, что любой локальный минимум глобален, но \emph{не единственность}. Гессиан $X\T SX$ положительно определён только если столбцы $X$ линейно независимы; для линейно разделимых данных нижняя грань вообще не достигается (разд.~\ref{sec:logreg-reg}). Единственность гарантирует $L_2$-регуляризация.
+	\end{warning}
+	
+	\section{Оптимизация}
+	
+	\paragraph{Метод Ньютона (IRLS, итеративно взвешенные наименьшие квадраты).}
+	\begin{equation}\label{eq:irls}
+		w\leftarrow w+(X\T SX)^{-1}X\T(\mathbf{y}-\mathbf{p})=(X\T SX)^{-1}X\T S\,\zeta,\qquad \zeta=Xw+S^{-1}(\mathbf{y}-\mathbf{p}).
+	\end{equation}
+	Равенство проверяется подстановкой:
+	\[
+	(X\T SX)^{-1}X\T S\,\big(Xw+S^{-1}(\mathbf{y}-\mathbf{p})\big)=w+(X\T SX)^{-1}X\T(\mathbf{y}-\mathbf{p}).
+	\]
+	Каждый шаг решает взвешенную задачу наименьших квадратов с весами $S$ и рабочим откликом $\zeta$.
+	
+	\paragraph{Градиентные методы.} Для больших $N$ и $m$ применяют градиентный подъём, L-BFGS, стохастический градиент: $w\leftarrow w+\eta\,X_B\T(\mathbf{y}_B-\mathbf{p}_B)$, где $\eta>0$ --- шаг обучения, $B$ --- мини-пакет.
+	
+	\section{Регуляризация и разделимые данные}\label{sec:logreg-reg}
+	
+	\begin{params}[регуляризация]
+		$\lambda$ & коэффициент $L_2$-регуляризации & скаляр & $\lambda\ge0$\\
+		$\tau^2$ & дисперсия априорного распределения весов, $\lambda=1/\tau^2$ & скаляр & $\tau^2>0$\\
+	\end{params}
+	
+	\paragraph{Проблема.} Если классы линейно разделимы, то при $w\to tw^\ast$, $t\to\infty$ (где $w^\ast$ разделяет классы) все $p_i\to\{0,1\}$ правильно, и $\ell\to0$ (супремум), но не достигается: оценка $\|w\|\to\infty$.
+	
+	\paragraph{Решение: $L_2$-штраф.} Он соответствует MAP-оценке (разд.~\ref{sec:bayes-inference}) при гауссовом априорном $w\sim\mathcal{N}(0,\tau^2I)$:
+	\begin{equation}
+		\ell_{\text{рег}}(w,b)=\ell(w,b)-\frac\lambda2\|w\|^2,\qquad
+		\nabla_w\ell_{\text{рег}}=X\T(\mathbf{y}-\mathbf{p})-\lambda w,\qquad
+		\nabla^2_w\ell_{\text{рег}}=-X\T SX-\lambda I\prec0 .
+	\end{equation}
+	Функция строго вогнута, решение единственно. Смещение $b$ обычно не штрафуют. Штраф $L_1$ ($\lambda\|w\|_1$) соответствует лапласовскому априорному и даёт разреженные веса. Параметр $\lambda$ выбирают кросс-валидацией по логистической потере.
+	
+	\paragraph{Стандартизация.} Штраф зависит от масштаба $x_j$, поэтому признаки приводят к нулевому среднему и единичной дисперсии до обучения.
+	
+	\section{Многоклассовый случай}
+	
+	Вместо сигмоиды используется softmax. С весами $w_c\in\R^m$, смещениями $b_c\in\R$ и логитами $z_{ic}=w_c\T x_i+b_c$:
+	\[
+	P(y=c\mid x_i)=p_{ic}=\frac{e^{z_{ic}}}{\sum_{j=1}^Ce^{z_{ij}}},\qquad
+	\ell=\sum_{i=1}^N\ln p_{i,y_i},\qquad
+	\nabla_{w_c}\ell=\sum_{i=1}^N\big(\ind{y_i=c}-p_{ic}\big)\,x_i .
+	\]
+	Параметризация избыточна (прибавление общего вектора ко всем $w_c$ не меняет $p$), поэтому фиксируют $w_C=0$ или регуляризуют. Логарифм правдоподобия снова вогнут.
+	
+	\paragraph{Схема «один против всех».} Обучение $C$ независимых бинарных моделей даёт вероятности, которые плохо согласованы (не нормированы), потому что максимизируются $C$ разных правдоподобий. Softmax максимизирует одно условное правдоподобие $\prod_iP(y_i\mid x_i)$, и вероятности нормированы автоматически.
+	
+	\paragraph{Связь с максимальной энтропией.} Обобщение: для признаков $\phi(x,y)\in\R^D$ модель максимальной энтропии при условии совпадения средних признаков с данными имеет вид $p(y\mid x)=\frac{\exp(w\T\phi(x,y))}{\sum_c\exp(w\T\phi(x,c))}$, а градиент равен $\sum_i\big[\phi(x_i,y_i)-\E_{p(c\mid x_i)}\phi(x_i,c)\big]$ (данные минус модель). Логистическая регрессия --- её частный случай, а кросс-энтропия как функция потерь получает первопринципное обоснование.
+	
+	\section{Статистический вывод: ковариация и тест Вальда}\label{sec:wald}
+	
+	\begin{params}[вывод]
+		$\widehat{\Cov}(\hat w)$ & оценка ковариации $\hat w$ & $m\times m$, симметричная & положительно определённая\\
+		$\mathrm{SE}_j$ & стандартная ошибка $\hat w_j$ & скаляр & $>0$\\
+		$W_j$ & статистика Вальда & скаляр & $\R$\\
+	\end{params}
+	
+	Матрица $X\T SX$ --- информация Фишера выборки по $w$ (разд.~\ref{sec:fisher}; здесь гессиан не зависит от $y$, потому что логит каноничен), поэтому при большом $N$
+	\[
+	\hat w\approx\mathcal{N}\big(w_0,(X\T SX)^{-1}\big),\qquad
+	\mathrm{SE}_j=\sqrt{\big[(X\T SX)^{-1}\big]_{jj}},\qquad W_j=\frac{\hat w_j}{\mathrm{SE}_j}\approx\mathcal{N}(0,1)\ \text{при }w_j=0 .
+	\]
+	Здесь $S$ вычисляется в точке $\hat w$. Доверительный интервал (95\%) для отношения шансов: $\exp\big(\hat w_j\pm1.96\,\mathrm{SE}_j\big)$. Ограничения: для разделимых данных $\hat w\to\infty$ и оценка неприменима; при сильной коллинеарности $X\T SX$ почти вырождена и $\mathrm{SE}_j$ огромны.
+	
+	\section{Практика: пороги, дисбаланс классов, калибровка}\label{sec:bayes-rule-lr}
+	
+	\begin{params}[практика]
+		$\pi^{\text{обуч}}_c,\ \pi^{\text{нов}}_c$ & доли класса $c$ при обучении и в эксплуатации & скаляры & $(0,1)$, $\sum_c\pi_c=1$\\
+		$\Delta b$ & поправка к смещению & скаляр & $\R$\\
+	\end{params}
+	
+	\paragraph{Порог по стоимости ошибок.} Модель оценивает $P(1\mid x)$ один раз; решение принимается по (\ref{eq:threshold}): класс $1$ при $P(1\mid x)>\frac{\lambda_{01}}{\lambda_{01}+\lambda_{10}}$, то есть при $w\T x+b>\ln\frac{\lambda_{01}}{\lambda_{10}}$. Переобучать модель при смене цены ошибок не нужно.
+	
+	\paragraph{Смена долей классов.} Если $p(x\mid c)$ не меняется, а меняются только $\pi_c$, логит сдвигается на константу:
+	\begin{equation}\label{eq:prior-shift}
+		\Delta b=\ln\frac{\pi_1^{\text{нов}}}{\pi_0^{\text{нов}}}-\ln\frac{\pi_1^{\text{обуч}}}{\pi_0^{\text{обуч}}} .
+	\end{equation}
+	Если обучались на искусственно выровненных классах (undersampling, oversampling), веса $w$ остаются, а $b$ нужно поправить на $\Delta b$, иначе вероятности редкого класса завышены.
+	
+	\paragraph{Логистическая потеря как правильная оценка вероятностей.} Минимизатор ожидаемой потери $\E_y[-\ln q(y)]=H(P,q)$ по $q$ --- истинное $P(y\mid x)$ (лемма~\ref{lem:gibbs}). Поэтому кросс-валидацию для выбора $\lambda$ делают по логистической потере, а не по доле верных ответов: доля ответов не поощряет правильно откалиброванные вероятности.
+	
+	\section{Замечание об источнике}
+	
+	В диалоге разбиралась статья «Логистическая регрессия» на machinelearning.ru (версия от 15 июля 2026). Статья согласуется с изложенным: логит линеен, обучение --- максимум правдоподобия, градиент $X\T(\mathbf{y}-\mathbf{p})$ (с точностью до знака, поскольку статья минимизирует $-\ell$), методы Ньютона/IRLS/L-BFGS, регуляризации $L_1$ и $L_2$, softmax. Но в шапке указано, что статья написана с использованием языковой модели и проверена участником, поэтому утверждения лучше сверять с Bishop (2006, гл.~4) и Hastie--Tibshirani--Friedman (2009, гл.~4). В частности, формулировка «выпуклая задача с единственным глобальным минимумом» неточна (см.\ предупреждение в разд.~\ref{sec:logreg-reg}); связь с байесовским классификатором и проблема линейно разделимых данных в ней не рассмотрены.
+	
+	\begin{keypoint}
+		Логистическая регрессия максимизирует \emph{условное} правдоподобие $\prod_iP(y_i\mid x_i)$ для модели $P(1\mid x)=\sigma(w\T x+b)$. Функция $\ell$ вогнута, градиент $X\T(\mathbf{y}-\mathbf{p})$, оптимум --- совпадение моментов; на разделимых данных нужна регуляризация. Вероятность и решение разделены: порог выбирается по матрице потерь.
+	\end{keypoint}
+	
+	\begin{selfcheck}
+		\begin{enumerate}
+			\item Выведите $\partial\ell/\partial z_i=y_i-p_i$ из (\ref{eq:logreg-lik}).
+			\item Почему на разделимых данных $\|w\|\to\infty$ и как это исправляет регуляризация?
+			\item Что меняется в модели, если классы в эксплуатации в 10 раз реже, чем при обучении?
+		\end{enumerate}
+	\end{selfcheck}
+	
+	% =====================================================================
+	\chapter{Байес и логистическая регрессия: сравнение}\label{ch:compare}
+	
+	Обе модели имеют апостериорную вероятность вида $\sigma(w\T x+b)$ (при гауссовых классах с общей $\Sigma$) и обе обучаются максимизацией правдоподобия. Различие --- \emph{какого именно} правдоподобия и какой ценой.
+	
+	\section{Совместное и условное правдоподобие}
+	
+	\begin{params}[гл.~\ref{ch:compare}]
+		$\theta$ & параметры модели распределения признаков $p(x\mid\theta)$ и меток $P(y\mid x,\theta)$ & $d\times1$ & $\Theta$\\
+		$\theta_{cj}$ & $\Pb(x_j=1\mid c)$ в наивном байесе & скаляр & $(0,1)$\\
+		$w_j,\ b$ & вес $j$-го признака и смещение эквивалентной линейной модели & скаляры & $\R$\\
+	\end{params}
+	
+	Для пары $(x,y)$ верно разложение
+	\begin{equation}\label{eq:joint-cond}
+		\ln p(x,y\mid\theta)=\ln P(y\mid x,\theta)+\ln p(x\mid\theta).
+	\end{equation}
+	\begin{itemize}
+		\item \textbf{Генеративный (байесовский) классификатор} максимизирует сумму по выборке \emph{обоих} слагаемых, то есть совместное правдоподобие $\prod_ip(x_i,y_i)$. Модель описывает и то, как устроены признаки, и то, как они связаны с классом.
+		\item \textbf{Дискриминативный (логистическая регрессия)} максимизирует только первое слагаемое, условное правдоподобие $\prod_iP(y_i\mid x_i)$, и о распределении $x$ ничего не предполагает.
+	\end{itemize}
+	
+	Следствия второго слагаемого в (\ref{eq:joint-cond}): (1) генеративная модель может использовать \emph{неразмеченные} данные через $p(x\mid\theta)=\sum_c\pi_cp(x\mid c,\theta_c)$ (разд.~\ref{sec:em-bayes}); (2) она может \emph{порождать} $x$; (3) но она зависит от верности модели $p(x\mid c)$: если она неверна, смещение попадает и в $P(y\mid x)$.
+	
+	\section{Наивный байес и логистическая регрессия --- одно семейство}
+	
+	Для бинарных признаков с независимостью внутри класса, $p(x\mid c)=\prod_j\theta_{cj}^{x_j}(1-\theta_{cj})^{1-x_j}$, апостериорный логит линеен:
+	\begin{equation}\label{eq:nb-lr}
+		\ln\frac{P(1\mid x)}{P(0\mid x)}=b+\sum_jw_jx_j,\qquad
+		w_j=\ln\frac{\theta_{1j}(1-\theta_{0j})}{\theta_{0j}(1-\theta_{1j})},\qquad
+		b=\ln\frac{\pi_1}{\pi_0}+\sum_j\ln\frac{1-\theta_{1j}}{1-\theta_{0j}} .
+	\end{equation}
+	Вывод: вклад признака $j$ равен $x_j\ln\frac{\theta_{1j}}{\theta_{0j}}+(1-x_j)\ln\frac{1-\theta_{1j}}{1-\theta_{0j}}=x_j\Big(\ln\frac{\theta_{1j}}{\theta_{0j}}-\ln\frac{1-\theta_{1j}}{1-\theta_{0j}}\Big)+\ln\frac{1-\theta_{1j}}{1-\theta_{0j}}$. Наивный байес лежит в том же семействе $\sigma(w\T x+b)$, что и логистическая регрессия; различается только способ подбора $w,b$:
+	\begin{itemize}
+		\item наивный байес считает частоты (максимум совместного правдоподобия, явно) и опирается на независимость признаков;
+		\item логистическая регрессия максимизирует условное правдоподобие итерациями и независимости не требует.
+	\end{itemize}
+	Результат Ng и Jordan (2001): наивный байес достигает своей (более высокой) асимптотической ошибки на меньшем числе данных, а логистическая регрессия при большом $N$ даёт ошибку не выше. При сильно зависимых признаках (например, дублированных) наивный байес переуверен, так как учитывает один и тот же сигнал несколько раз.
+	
+	\section{Сводная таблица}
+	
+	\begin{center}\small
+		\begin{tabular}{@{}p{3.6cm}p{5.4cm}p{5.4cm}@{}}
+			\toprule
+			& \textbf{Байесовский (генеративный)} & \textbf{Логистическая регрессия}\\
+			\midrule
+			Что моделируется & $\pi_c$ и $p(x\mid c)$, то есть $p(x,y)$ & только $P(y\mid x)$\\
+			Правдоподобие & совместное $\prod p(x_i,y_i)$ & условное $\prod P(y_i\mid x_i)$\\
+			Нахождение параметров & явные формулы (частоты, средние, ковариации) & итерации (Ньютон, градиент)\\
+			Если плотности заданы верно & оптимален, данных нужно меньше & сходится к тому же $P(y\mid x)$\\
+			Если плотности заданы неверно & точность падает & устойчивее, $p(x\mid c)$ не предполагается\\
+			Неразмеченные данные & возможно, через EM & напрямую нет\\
+			Генерация $x$ & да & нет\\
+			Выпуклость обучения & явное решение (гауссовы, частоты) & вогнутое $\ell$\\
+			\bottomrule
+		\end{tabular}
+	\end{center}
+	
+	\section{Практический выбор}
+	
+	\begin{itemize}
+		\item Мало размеченных данных, есть много неразмеченных, модель $p(x\mid c)$ правдоподобна: байесовский подход (с EM).
+		\item Достаточно данных, признаки зависимы, форма $p(x\mid c)$ неизвестна: логистическая регрессия.
+		\item Нужны честные вероятности и интерпретируемость коэффициентов: логистическая регрессия с регуляризацией и калибровкой (разд.~\ref{sec:bayes-rule-lr}).
+		\item В любом случае вероятности и решение разделяют: решающее правило выбирают по матрице потерь (\ref{eq:threshold}).
+	\end{itemize}
+	
+	\begin{keypoint}
+		Генеративный и дискриминативный подходы оба максимизируют правдоподобие, но разных распределений: $p(x,y)$ и $P(y\mid x)$. Разложение (\ref{eq:joint-cond}) показывает, что второе --- это первое без слагаемого $\ln p(x\mid\theta)$. При верной модели обе оценки сходятся к одной и той же $P(y\mid x)$; при неверной --- дискриминативная устойчивее.
+	\end{keypoint}
+	
+	\begin{selfcheck}
+		\begin{enumerate}
+			\item Покажите, что наивный байес с бинарными признаками имеет линейный логит, и выпишите $w_j$.
+			\item Какое слагаемое в (\ref{eq:joint-cond}) позволяет использовать неразмеченные данные?
+			\item Почему при дублировании признака наивный байес переуверен, а логистическая регрессия нет?
+		\end{enumerate}
+	\end{selfcheck}
+	
+	% =====================================================================
+	\part{Сводка}
+	
+	\chapter{Карта связей и частые вопросы}\label{ch:summary}
+	
+	\section{Сквозная цепочка идей}
+	
+	\begin{enumerate}
+		\item Для независимых данных правдоподобие --- произведение, логарифм --- сумма: $\ell(\theta)=\sum_i\ln p(x_i\mid\theta)$ (гл.~\ref{ch:lik}).
+		\item Среднее $\ellb_N$ сходится к $-H(p_0,p_\theta)=-H(p_0)-\KL{p_0}{p_\theta}$; из $\mathrm{KL}\ge0$ следует, что максимум достигается в истинном распределении (гл.~\ref{ch:consist}, \ref{ch:info}).
+		\item Информационный смысл: $-\ln L$ --- длина кода, $\mathrm{KL}$ --- избыточная длина, информация Фишера --- кривизна и точность (гл.~\ref{ch:info}).
+		\item Когда модель не задана и известны лишь средние, лучший выбор --- распределение Гиббса; оно же получается как максимум правдоподобия в экспоненциальном семействе (гл.~\ref{ch:maxent}).
+		\item Если часть переменных скрыта, $\ell$ содержит логарифм суммы; EM максимизирует его через нижнюю оценку (гл.~\ref{ch:latent}, \ref{ch:em}).
+		\item Классификация: байесовское правило оптимально по риску (гл.~\ref{ch:bayes}); параметры оцениваются по совместному правдоподобию. Логистическая регрессия оценивает те же вероятности по условному правдоподобию (гл.~\ref{ch:logreg}, \ref{ch:compare}).
+	\end{enumerate}
+	
+	\section{Таблица связей}
+	
+	\begin{center}\small
+		\begin{longtable}{@{}p{4.3cm}p{8.2cm}p{1.7cm}@{}}
+			\toprule
+			\textbf{Связь} & \textbf{Суть} & \textbf{Где}\\
+			\midrule\endhead
+			правдоподобие $\leftrightarrow$ кросс-энтропия & $-\ellb_N(\theta)=H(\hat p,p_\theta)$ & (\ref{eq:ell-ce})\\
+			ОМП $\leftrightarrow$ проекция по KL & $\hat\theta$ минимизирует $\KL{p_0}{p_\theta}$ при $N\to\infty$ & (\ref{eq:ell-limit})\\
+			ОМП $\leftrightarrow$ длина кода & $-\ln L$ --- число нат на запись данных моделью & разд.~\ref{sec:codelength}\\
+			ОМП $\leftrightarrow$ максимум энтропии & в экспоненциальном семействе оба сводятся к $\E_\beta[A]=\bar A_N$ & (\ref{eq:moment-match})\\
+			гауссиана $\leftrightarrow$ два момента & максимум $H$ при $\mu,\sigma^2$; её правдоподобие видит только их & (\ref{eq:maxent-gauss})\\
+			информация Фишера $\leftrightarrow$ точность & кривизна KL, ковариация $\hat\theta\approx(NI)^{-1}$ & (\ref{eq:fisher}), (\ref{eq:asymp-normal})\\
+			скрытая переменная $\leftrightarrow$ $\ln\sum$ & маргинализация делает $\ell$ невыпуклой & (\ref{eq:loglik-latent})\\
+			EM $\leftrightarrow$ нижняя оценка & $\ell=\mathcal{F}+\mathrm{KL}$, монотонность & (\ref{eq:em-decomp})\\
+			EM $\leftrightarrow$ k-means & предел $\varepsilon\to0$ при общей ковариации $\varepsilon I$ & разд.~\ref{sec:em-notclf}\\
+			байесовский классификатор $\leftrightarrow$ совместное правдоподобие & обучение по $\prod p(x_i,y_i)$ & (\ref{eq:joint-lik})\\
+			гауссовы классы $\leftrightarrow$ сигмоида & апостериорная вероятность $\sigma(w\T x+b)$ & (\ref{eq:lda-sigmoid})\\
+			наивный байес $\leftrightarrow$ логистическая регрессия & одно семейство, разные способы обучения & (\ref{eq:nb-lr})\\
+			логистическая регрессия $\leftrightarrow$ условное правдоподобие & $\ell=\sum[y\ln p+(1-y)\ln(1-p)]$ & (\ref{eq:logreg-lik})\\
+			логистическая регрессия $\leftrightarrow$ максимум энтропии & оптимум: модельные средние признаков равны наблюдаемым & гл.~\ref{ch:logreg}\\
+			регуляризация $\leftrightarrow$ априорное & $L_2$ --- гауссово, $L_1$ --- лапласовское & (\ref{eq:posterior})\\
+			\bottomrule
+		\end{longtable}
+	\end{center}
+	
+	\section{Частые вопросы}
+	
+	\paragraph{Правдоподобие --- это вероятность параметра?} Нет. $L(\theta)$ --- вероятность (плотность) \emph{данных} при данном $\theta$, рассматриваемая как функция $\theta$. Она не нормируется по $\theta$. Вероятность параметра появляется только в байесовском выводе с априорным распределением (\ref{eq:posterior}).
+	
+	\paragraph{Почему в правдоподобии логарифм?} Он превращает произведение в сумму (удобно для вычислений и производных), монотонен, поэтому не меняет положение максимума, и естественно связан с информацией ($-\ln p$) и кросс-энтропией.
+	
+	\paragraph{Почему гауссиана встречается так часто?} (1) Это распределение максимальной энтропии при заданных среднем и дисперсии. (2) Центральная предельная теорема: нормированные суммы независимых величин стремятся к гауссиане. Но оба аргумента работают при оговорках (гл.~\ref{ch:maxent}).
+	
+	\paragraph{EM --- это классификация?} Нет: это метод оценки параметров в моделях со скрытыми переменными. Кластеризация получается дополнительным шагом $\hat z=\argmax_kr_{ik}$ (разд.~\ref{sec:em-notclf}).
+	
+	\paragraph{Использует ли байесовский классификатор EM?} Сам он нет. EM используют при его обучении, если метки известны не у всех объектов, классы многогорбые или пропущены признаки (разд.~\ref{sec:em-bayes}).
+	
+	\paragraph{Чем логистическая регрессия отличается от байесовского классификатора?} Оба дают $P(y\mid x)$, но байесовский моделирует $p(x,y)$, а логистическая --- только $P(y\mid x)$ (гл.~\ref{ch:compare}).
+	
+	\paragraph{Всегда ли ОМП лучше?} Нет. Оно состоятельно и асимптотически эффективно при верной модели, но может быть смещено при малых $N$ (пример~\ref{ex:norm}), вырождаться (смеси, разделимые данные) и сходиться к KL-проекции при неверной модели.
+	
+	% =====================================================================
+	\appendix
+	
+	\chapter{Список обозначений}\label{app:notation}
+	
+	\begin{params}[полный список]
+		$x,\ x_i,\ \mathcal{D}$ & наблюдение, $i$-е наблюдение, выборка & $m\times1$; $N\times m$ & $\R^m$ или счётное множество\\
+		$N$ & число наблюдений & скаляр & $N\ge1$\\
+		$\theta,\ \theta_0,\ \hat\theta$ & параметры модели, истинное значение, оценка & $d\times1$ & $\Theta\subseteq\R^d$\\
+		$p(x\mid\theta)$ & вероятность или плотность & скаляр & $\ge0$\\
+		$p_0$ & истинное распределение данных & скаляр & $\ge0$\\
+		$\hat p$ & эмпирическое распределение & сумма $\delta$ с весами $1/N$ & ---\\
+		$L,\ \ell,\ \ellb_N$ & правдоподобие, его логарифм, среднее логарифма & скаляры & $L\ge0$\\
+		$H$, $H(p_0,p)$, $\mathrm{KL}$ & энтропия, кросс-энтропия, дивергенция Кульбака--Лейблера & скаляры & $\mathrm{KL}\ge0$\\
+		$s,\ I(\theta)$ & вектор вклада, информация Фишера & $d\times1$; $d\times d$ & $I\succeq0$\\
+		$z,\ K,\ \pi_k$ & скрытая переменная, число компонент, их веса & скаляр или $k\times1$ & $\pi_k\in[0,1]$, $\sum\pi_k=1$\\
+		$\mu_k,\ \sigma_k^2$ & среднее и дисперсия компоненты (одномерно) & скаляры & $\sigma_k^2>0$\\
+		$q(z),\ \mathcal{F}$ & распределение скрытых переменных, ELBO & скаляры & $\mathcal{F}\le\ell$\\
+		$r_{ik},\ N_k$ & ответственности и эффективные размеры компонент & $N\times K$; скаляр & $[0,1]$; $[0,N]$\\
+		$A(x),\ \bar A$ & наблюдаемая и её среднее & $K\times1$ & $\R^K$\\
+		$\beta,\ Z,\ \psi$ & множители Лагранжа, статсумма, $\ln Z$ & $K\times1$; скаляры & $Z>0$\\
+		$m(x)$ & базовая плотность & скаляр & $>0$\\
+		$y,\ C,\ \pi_c$ & класс, число классов, априорная вероятность класса & скаляры & $y\in\{1,\dots,C\}$\\
+		$\lambda_{ca}$ & потеря при выборе $a$ при истинном $c$ & $C\times C$ & $\ge0$\\
+		$P(c\mid x)$ & апостериорная вероятность класса & скаляр & $[0,1]$\\
+		$\mu_c,\ \Sigma$ & среднее класса и общая ковариация (гл.~\ref{ch:bayes}) & $m\times1$; $m\times m$ & $\Sigma\succ0$\\
+		$w,\ b,\ z_i$ & веса, смещение, логит & $m\times1$; скаляры & $\R$\\
+		$\sigma(z)$ & сигмоида (гл.~\ref{ch:bayes}, \ref{ch:logreg}, \ref{ch:compare}; в остальных главах $\sigma^2$ --- дисперсия) & скаляр & $(0,1)$\\
+		$X,\ \mathbf{y},\ \mathbf{p},\ S$ & матрица признаков, вектор меток, вероятностей, диагональ $p_i(1-p_i)$ & $N\times m$; $N\times1$; $N\times N$ & ---\\
+		$\lambda,\ \tau^2$ & коэффициент регуляризации и дисперсия априорного ($\lambda=1/\tau^2$) & скаляры & $>0$\\
+	\end{params}
+	
+	\chapter{Источники}
+	
+	\begin{thebibliography}{99}
+		\bibitem{bishop} Bishop C.~M. \textit{Pattern Recognition and Machine Learning}. Springer, 2006.
+		\bibitem{esl} Hastie T., Tibshirani R., Friedman J. \textit{The Elements of Statistical Learning}. 2nd ed. Springer, 2009.
+		\bibitem{murphy} Murphy K.~P. \textit{Machine Learning: A Probabilistic Perspective}. MIT Press, 2012.
+		\bibitem{cover} Cover T.~M., Thomas J.~A. \textit{Elements of Information Theory}. 2nd ed. Wiley, 2006.
+		\bibitem{jaynes} Jaynes E.~T. Information theory and statistical mechanics. \textit{Physical Review}, 106(4):620--630, 1957.
+		\bibitem{shore} Shore J.~E., Johnson R.~W. Axiomatic derivation of the principle of maximum entropy and the principle of minimum cross-entropy. \textit{IEEE Trans.\ Inf.\ Theory}, 26(1):26--37, 1980.
+		\bibitem{dlr} Dempster A.~P., Laird N.~M., Rubin D.~B. Maximum likelihood from incomplete data via the EM algorithm. \textit{J.\ R.\ Stat.\ Soc.\ B}, 39(1):1--38, 1977.
+		\bibitem{jennrich} Jennrich R.~I. Asymptotic properties of non-linear least squares estimators. \textit{Ann.\ Math.\ Statist.}, 40(2):633--643, 1969.
+		\bibitem{newey} Newey W.~K., McFadden D. Large sample estimation and hypothesis testing. In: \textit{Handbook of Econometrics}, vol.~4, 1994.
+		\bibitem{ngjordan} Ng A.~Y., Jordan M.~I. On discriminative vs.\ generative classifiers: a comparison of logistic regression and naive Bayes. \textit{NIPS}, 2001.
+		\bibitem{nigam} Nigam K., McCallum A., Thrun S., Mitchell T. Text classification from labeled and unlabeled documents using EM. \textit{Machine Learning}, 39:103--134, 2000.
+		\bibitem{mda} Hastie T., Tibshirani R. Discriminant analysis by Gaussian mixtures. \textit{J.\ R.\ Stat.\ Soc.\ B}, 58(1):155--176, 1996.
+		\bibitem{cox} Cox D.~R. The regression analysis of binary sequences. \textit{J.\ R.\ Stat.\ Soc.\ B}, 20(2):215--242, 1958.
+		\bibitem{mccullagh} McCullagh P., Nelder J.~A. \textit{Generalized Linear Models}. 2nd ed. Chapman \& Hall, 1989.
+		\bibitem{mlru} Логистическая регрессия. Статья на сайте machinelearning.ru (версия от 15 июля 2026; в шапке указано использование LLM при написании).
+	\end{thebibliography}
+	
+\end{document}
