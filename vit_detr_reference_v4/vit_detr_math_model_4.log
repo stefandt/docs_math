@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.29 (MiKTeX 26.2) (preloaded format=pdflatex 2026.5.10)  3 DEC 2026 04:19
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (MiKTeX 26.2) (preloaded format=pdflatex 2026.5.10)  3 DEC 2026 05:36
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -844,20 +844,26 @@ Package pdftex.def Info: images/fig1_vit_architecture.pdf  used on input line 2
 
 LaTeX Warning: `!h' float specifier changed to `!ht'.
 
-<images/vit_encoder_flow.pdf, id=202, 1049.68161pt x 455.46161pt>
+<images/vit_encoder_flow.pdf, id=202, 1145.03786pt x 455.46161pt>
 File: images/vit_encoder_flow.pdf Graphic file (type pdf)
 <use images/vit_encoder_flow.pdf>
 Package pdftex.def Info: images/vit_encoder_flow.pdf  used on input line 285.
-(pdftex.def)             Requested size: 483.69687pt x 209.87627pt.
+(pdftex.def)             Requested size: 483.69687pt x 192.39757pt.
 
 LaTeX Warning: `!h' float specifier changed to `!ht'.
 
-<images/fig3_detr_encoder_decoder_detail.pdf, id=203, 939.51pt x 448.07399pt>
-File: images/fig3_detr_encoder_decoder_detail.pdf Graphic file (type pdf)
-<use images/fig3_detr_encoder_decoder_detail.pdf>
-Package pdftex.def Info: images/fig3_detr_encoder_decoder_detail.pdf  used on i
-nput line 292.
-(pdftex.def)             Requested size: 483.69687pt x 230.68204pt.
+<images/fig3a_detr_macro_pipeline.pdf, id=203, 390.77995pt x 506.21121pt>
+File: images/fig3a_detr_macro_pipeline.pdf Graphic file (type pdf)
+<use images/fig3a_detr_macro_pipeline.pdf>
+Package pdftex.def Info: images/fig3a_detr_macro_pipeline.pdf  used on input li
+ne 294.
+(pdftex.def)             Requested size: 164.45515pt x 213.03981pt.
+<images/fig3b_detr_decoder_detail.pdf, id=204, 727.03621pt x 506.21121pt>
+File: images/fig3b_detr_decoder_detail.pdf Graphic file (type pdf)
+<use images/fig3b_detr_decoder_detail.pdf>
+Package pdftex.def Info: images/fig3b_detr_decoder_detail.pdf  used on input li
+ne 298.
+(pdftex.def)             Requested size: 309.56569pt x 215.53471pt.
 
 LaTeX Warning: `!h' float specifier changed to `!ht'.
 
@@ -866,37 +872,28 @@ pdfTeX warning (ext4): destination with the same identifier (name{figure.1}) ha
 s been already used, duplicate ignored
 <argument> ...shipout:D \box_use:N \l_shipout_box 
                                                   \__shipout_drop_firstpage_...
-l.304 \end{notebox}
-                    <./images/encoder_decoder.png>]
-Underfull \vbox (badness 10000) detected at line 304
- []
-
-
-Underfull \vbox (badness 10000) detected at line 304
- []
-
-[10
+l.311 \end{notebox}
+                    <./images/encoder_decoder.png>] [10
 pdfTeX warning (ext4): destination with the same identifier (name{figure.2}) ha
 s been already used, duplicate ignored
 <argument> ...shipout:D \box_use:N \l_shipout_box 
                                                   \__shipout_drop_firstpage_...
-l.304 \end{notebox}
-                   
+l.316 \]
+        
 pdfTeX warning (ext4): destination with the same identifier (name{figure.3}) ha
 s been already used, duplicate ignored
 <argument> ...shipout:D \box_use:N \l_shipout_box 
                                                   \__shipout_drop_firstpage_...
-l.304 \end{notebox}
-                    <./images/fig1_vit_architecture.pdf> <./images/vit_encoder_
-flow.pdf>]
-Overfull \hbox (3.05699pt too wide) in paragraph at lines 330--331
+l.316 \]
+         <./images/fig1_vit_architecture.pdf> <./images/vit_encoder_flow.pdf>]
+Overfull \hbox (3.05699pt too wide) in paragraph at lines 337--338
 []\T2A/cmr/bx/n/10.95 Апаратна ре-а-лi-за-цiя та ру-шiЁ: \T2A/cmr/m/n/10.95 У P
 yTorch та ONNX ре-а-лi-зу-№-ться че-рез шар \T2A/cmtt/m/n/10.95 nn.Conv2d(C_ch,
 
  []
 
 
-Overfull \hbox (46.54669pt too wide) in paragraph at lines 330--331
+Overfull \hbox (46.54669pt too wide) in paragraph at lines 337--338
 \T2A/cmtt/m/n/10.95 D, kernel_size=P, stride=P) \T2A/cmr/m/n/10.95 над тен-зо-р
 ом \T2A/cmtt/m/n/10.95 (B, C_ch, H, W) \T2A/cmr/m/n/10.95 iз подаль-шим \T2A/cm
 tt/m/n/10.95 .flatten(2).transpose(1,
@@ -907,9 +904,10 @@ pdfTeX warning (ext4): destination with the same identifier (name{figure.4}) ha
 s been already used, duplicate ignored
 <argument> ...shipout:D \box_use:N \l_shipout_box 
                                                   \__shipout_drop_firstpage_...
-l.331 
-       <./images/fig3_detr_encoder_decoder_detail.pdf>]
-Overfull \hbox (13.94398pt too wide) in paragraph at lines 369--370
+l.338 
+       <./images/fig3a_detr_macro_pipeline.pdf> <./images/fig3b_detr_decoder_de
+tail.pdf>]
+Overfull \hbox (13.94398pt too wide) in paragraph at lines 376--377
 []\T2A/cmr/bx/n/10.95 Апаратна ре-а-лi-за-цiя та ру-шiЁ: \T2A/cmr/m/n/10.95 У г
 ра-фi об-чи-слень ма-три-цi $\OT1/cmr/bx/n/10.95 W[]\OML/cmm/m/it/10.95 ; \OT1/
 cmr/bx/n/10.95 W[]\OML/cmm/m/it/10.95 ; \OT1/cmr/bx/n/10.95 W[]$ \T2A/cmr/m/n/1
@@ -919,18 +917,42 @@ cmr/bx/n/10.95 W[]\OML/cmm/m/it/10.95 ; \OT1/cmr/bx/n/10.95 W[]$ \T2A/cmr/m/n/1
 [12] [13]
 
 Package hyperref Warning: Token not allowed in a PDF string (Unicode):
-(hyperref)                removing `math shift' on input line 416.
+(hyperref)                removing `math shift' on input line 427.
 
 
 Package hyperref Warning: Token not allowed in a PDF string (Unicode):
-(hyperref)                removing `\to' on input line 416.
+(hyperref)                removing `\to' on input line 427.
 
 
 Package hyperref Warning: Token not allowed in a PDF string (Unicode):
-(hyperref)                removing `math shift' on input line 416.
+(hyperref)                removing `math shift' on input line 427.
 
-[14] [15]
-Overfull \hbox (9.22874pt too wide) in paragraph at lines 529--530
+[14]
+Overfull \hbox (37.79736pt too wide) detected at line 474
+\OT1/cmr/bx/n/10.95 O[] [] [][] [] [][] [] O[] \OMS/cmsy/m/n/10.95 2 \U/msb/m/n
+/10.95 R[]
+ []
+
+
+Overfull \hbox (21.7487pt too wide) detected at line 489
+\OT1/cmr/bx/n/10.95 Q[] \OT1/cmr/m/n/10.95 = [][] + \OT1/cmr/bx/n/10.95 P[][]W[
+]\OML/cmm/m/it/10.95 ;  \OT1/cmr/bx/n/10.95 K[] \OT1/cmr/m/n/10.95 = [][] + \OT
+1/cmr/bx/n/10.95 P[][]W[]\OML/cmm/m/it/10.95 ;  \OT1/cmr/bx/n/10.95 V[] \OT1/cm
+r/m/n/10.95 = []\OT1/cmr/bx/n/10.95 W[] \OMS/cmsy/m/n/10.95 2 \U/msb/m/n/10.95 
+R[]
+ []
+
+
+Overfull \hbox (56.16083pt too wide) detected at line 492
+\OT1/cmr/bx/n/10.95 A[] \OT1/cmr/m/n/10.95 = [][]  [] \OMS/cmsy/m/n/10.95 2 \U/
+msb/m/n/10.95 R[]\OML/cmm/m/it/10.95 ;  [][] \OT1/cmr/m/n/10.95 = \OT1/cmr/bx/n
+/10.95 O[] \OT1/cmr/m/n/10.95 + [][][]\OT1/cmr/bx/n/10.95 Q[]\OML/cmm/m/it/10.9
+5 ; \OT1/cmr/bx/n/10.95 K[]\OML/cmm/m/it/10.95 ; \OT1/cmr/bx/n/10.95 V[][] \OMS
+/cmsy/m/n/10.95 2 \U/msb/m/n/10.95 R[]
+ []
+
+[15]
+Overfull \hbox (9.22874pt too wide) in paragraph at lines 544--545
 []\T2A/cmr/bx/n/10.95 Апаратна ре-а-лi-за-цiя та ру-шiЁ: \T2A/cmr/m/n/10.95 На-
 длег-кi фi-наль-нi ма-три-чнi мно-же-н-ня (\T2A/cmtt/m/n/10.95 GEMM \T2A/cmr/m/
 n/10.95 роз-мi-рiв $\OT1/cmr/m/n/10.95 (\OML/cmm/m/it/10.95 M; D\OT1/cmr/m/n/10
@@ -938,26 +960,18 @@ n/10.95 роз-мi-рiв $\OT1/cmr/m/n/10.95 (\OML/cmm/m/it/10.95 M; D\OT1/cmr/m/n/10
  []
 
 [16]
-<images/fig2_detr_bipartite_matching.pdf, id=525, 939.51pt x 375.804pt>
+<images/fig2_detr_bipartite_matching.pdf, id=604, 939.51pt x 375.804pt>
 File: images/fig2_detr_bipartite_matching.pdf Graphic file (type pdf)
 <use images/fig2_detr_bipartite_matching.pdf>
 Package pdftex.def Info: images/fig2_detr_bipartite_matching.pdf  used on input
- line 550.
+ line 565.
 (pdftex.def)             Requested size: 483.69687pt x 193.47528pt.
-
-Overfull \hbox (8.38933pt too wide) in paragraph at lines 559--560
-[]$\OT1/cmr/bx/n/10.95 B[] \OMS/cmsy/m/n/10.95 2 \OT1/cmr/m/n/10.95 [0\OML/cmm/
-m/it/10.95 ; \OT1/cmr/m/n/10.95 1][]$ \T2A/cmr/m/n/10.95 --- ма-три-ця ета-лон-
-них нор-мо-ва-них ра-мок, де ко-жен ря-док $\OT1/cmr/bx/n/10.95 b[] \OT1/cmr/m/
-n/10.95 = (\OML/cmm/m/it/10.95 c[]; c[]; w[]; h[]\OT1/cmr/m/n/10.95 )$
- []
-
-LaTeX Font Info:    Trying to load font information for U+euf on input line 561
+LaTeX Font Info:    Trying to load font information for U+euf on input line 577
 .
-(C:\Program Files\MiKTeX\tex/latex/amsfonts\ueuf.fd
+ (C:\Program Files\MiKTeX\tex/latex/amsfonts\ueuf.fd
 File: ueuf.fd 2013/01/14 v3.01 Euler Fraktur
 )
-Overfull \hbox (12.33658pt too wide) in paragraph at lines 565--565
+Overfull \hbox (12.33658pt too wide) in paragraph at lines 581--581
 []\T2A/cmr/bx/n/12 Етап 7. Бi-пар-ти-тне зi-став-ле-н-ня пе-ред-ба-чень iз роз-
 мi-ткою (Hungari-an Matchi-
  []
@@ -967,9 +981,9 @@ pdfTeX warning (ext4): destination with the same identifier (name{figure.5}) ha
 s been already used, duplicate ignored
 <argument> ...shipout:D \box_use:N \l_shipout_box 
                                                   \__shipout_drop_firstpage_...
-l.569 \end{notebox}
-                    <./images/fig2_detr_bipartite_matching.pdf>]
-Overfull \hbox (20.50632pt too wide) detected at line 574
+l.583 \begin{notebox}
+                      <./images/fig2_detr_bipartite_matching.pdf>]
+Overfull \hbox (20.50632pt too wide) detected at line 590
 \OT1/cmr/m/n/10.95 ([]\OML/cmm/m/it/10.95 ; []\OT1/cmr/m/n/10.95 )\OML/cmm/m/it
 /10.95 ;  \OT1/cmr/m/n/10.95 (\OT1/cmr/bx/n/10.95 B[]\OML/cmm/m/it/10.95 ; \OT1
 /cmr/bx/n/10.95 c[]\OT1/cmr/m/n/10.95 ) [] \OT1/cmr/bx/n/10.95 C[] \OMS/cmsy/m/
@@ -980,18 +994,28 @@ sy/m/n/10.95 g[]\OT1/cmr/m/n/10.95 )
  []
 
 
+Overfull \hbox (13.53642pt too wide) in paragraph at lines 597--598
+[]\T2A/cmr/m/n/10.95 Еталонна роз-мi-тка ка-дру (без до-пов-не-н-ня): $\OT1/cmr
+/bx/n/10.95 B[] \OMS/cmsy/m/n/10.95 2 \OT1/cmr/m/n/10.95 [0\OML/cmm/m/it/10.95 
+; \OT1/cmr/m/n/10.95 1][]$ \T2A/cmr/m/n/10.95 та ве-ктор кла-сiв $\OT1/cmr/bx/n
+/10.95 c[] \OMS/cmsy/m/n/10.95 2 f\OT1/cmr/m/n/10.95 1\OML/cmm/m/it/10.95 ; [] 
+; N[]\OMS/cmsy/m/n/10.95 g[]$\T2A/cmr/m/n/10.95 . 
+ []
+
+[18]
+
 Package hyperref Warning: Token not allowed in a PDF string (Unicode):
-(hyperref)                removing `math shift' on input line 610.
+(hyperref)                removing `math shift' on input line 626.
 
 
 Package hyperref Warning: Token not allowed in a PDF string (Unicode):
-(hyperref)                removing `subscript' on input line 610.
+(hyperref)                removing `subscript' on input line 626.
 
 
 Package hyperref Warning: Token not allowed in a PDF string (Unicode):
-(hyperref)                removing `math shift' on input line 610.
+(hyperref)                removing `math shift' on input line 626.
 
-[18] [19] [20] (vit_detr_math_model_4.aux)
+[19] [20] (vit_detr_math_model_4.aux)
  ***********
 LaTeX2e <2025-11-01>
 L3 programming layer <2026-03-20>
@@ -1000,60 +1024,61 @@ Package rerunfilecheck Info: File `vit_detr_math_model_4.out' has not changed.
 (rerunfilecheck)             Checksum: EDC2350A944365A0AC9921920025C1B0;10158.
  ) 
 Here is how much of TeX's memory you used:
- 14692 strings out of 467690
- 226870 string characters out of 5425030
- 677278 words of memory out of 5000000
- 43426 multiletter control sequences out of 15000+600000
+ 14704 strings out of 467690
+ 227287 string characters out of 5425030
+ 675577 words of memory out of 5000000
+ 43438 multiletter control sequences out of 15000+600000
  667673 words of font info for 136 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
- 75i,17n,79p,1335b,760s stack positions out of 10000i,1000n,20000p,200000b,200000s
- <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\lait1
-095.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\
-lati0800.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dp
-i600\larm0600.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t
-2a/dpi600\larm0700.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh
-/lh-t2a/dpi600\labx0700.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfo
-ur/lh/lh-t2a/dpi600\labx0800.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk
-/ljfour/lh/lh-t2a/dpi600\larm0800.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fon
-ts/pk/ljfour/lh/lh-t2a/dpi600\latt1095.pk> <C:\Users\stefan\AppData\Local\MiKTe
-X\fonts/pk/ljfour/lh/lh-t2a/dpi600\lati0900.pk> <C:\Users\stefan\AppData\Local\
-MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\latt0900.pk> <C:\Users\stefan\AppData\L
-ocal\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\larm0900.pk> <C:\Users\stefan\AppD
-ata\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\labx0900.pk> <C:\Users\stefan
-\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\latt1000.pk> <C:\Users\s
-tefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\lati1000.pk> <C:\Us
-ers\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/jknappen/ec/dpi600\tcrm1095.pk>
- <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\lati109
+ 75i,17n,79p,1360b,754s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\lati0
+600.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\
+lait1095.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dp
+i600\lati0800.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t
+2a/dpi600\larm0600.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh
+/lh-t2a/dpi600\larm0700.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfo
+ur/lh/lh-t2a/dpi600\labx0700.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk
+/ljfour/lh/lh-t2a/dpi600\labx0800.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fon
+ts/pk/ljfour/lh/lh-t2a/dpi600\larm0800.pk> <C:\Users\stefan\AppData\Local\MiKTe
+X\fonts/pk/ljfour/lh/lh-t2a/dpi600\latt1095.pk> <C:\Users\stefan\AppData\Local\
+MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\lati0900.pk> <C:\Users\stefan\AppData\L
+ocal\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\latt0900.pk> <C:\Users\stefan\AppD
+ata\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\larm0900.pk> <C:\Users\stefan
+\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\labx0900.pk> <C:\Users\s
+tefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\latt1000.pk> <C:\Us
+ers\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\lati1000.pk> <
+C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/jknappen/ec/dpi600\tcrm109
 5.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\la
-bx1200.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi6
-00\larm1095.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a
-/dpi600\labx1095.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/l
-h-t2a/dpi600\labx1440.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour
-/lh/lh-t2a/dpi600\larm1000.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/l
-jfour/lh/lh-t2a/dpi600\labx1000.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts
-/pk/ljfour/lh/lh-t2a/dpi600\larm1200.pk> <C:\Users\stefan\AppData\Local\MiKTeX\
-fonts/pk/ljfour/lh/lh-t2a/dpi600\labx1728.pk><C:/Program Files/MiKTeX/fonts/typ
-e1/public/amsfonts/cm/cmbx10.pfb><C:/Program Files/MiKTeX/fonts/type1/public/am
-sfonts/cm/cmbx8.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cme
-x10.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmmi10.pfb><C:/
-Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmmi12.pfb><C:/Program File
-s/MiKTeX/fonts/type1/public/amsfonts/cm/cmmi6.pfb><C:/Program Files/MiKTeX/font
-s/type1/public/amsfonts/cm/cmmi7.pfb><C:/Program Files/MiKTeX/fonts/type1/publi
-c/amsfonts/cm/cmmi8.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm
-/cmmi9.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmmib10.pfb>
-<C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmr10.pfb><C:/Program F
-iles/MiKTeX/fonts/type1/public/amsfonts/cm/cmr6.pfb><C:/Program Files/MiKTeX/fo
-nts/type1/public/amsfonts/cm/cmr7.pfb><C:/Program Files/MiKTeX/fonts/type1/publ
-ic/amsfonts/cm/cmr8.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm
-/cmr9.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmsy10.pfb><C
-:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmsy6.pfb><C:/Program Fil
-es/MiKTeX/fonts/type1/public/amsfonts/cm/cmsy8.pfb><C:/Program Files/MiKTeX/fon
-ts/type1/public/amsfonts/cm/cmsy9.pfb><C:/Program Files/MiKTeX/fonts/type1/publ
-ic/amsfonts/euler/eufm10.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfon
-ts/symbols/msbm10.pfb>
-Output written on vit_detr_math_model_4.pdf (20 pages, 900141 bytes).
+ti1095.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi6
+00\labx1200.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a
+/dpi600\larm1095.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/l
+h-t2a/dpi600\labx1095.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour
+/lh/lh-t2a/dpi600\labx1440.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/l
+jfour/lh/lh-t2a/dpi600\larm1000.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts
+/pk/ljfour/lh/lh-t2a/dpi600\labx1000.pk> <C:\Users\stefan\AppData\Local\MiKTeX\
+fonts/pk/ljfour/lh/lh-t2a/dpi600\larm1200.pk> <C:\Users\stefan\AppData\Local\Mi
+KTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\labx1728.pk><C:/Program Files/MiKTeX/font
+s/type1/public/amsfonts/cm/cmbx10.pfb><C:/Program Files/MiKTeX/fonts/type1/publ
+ic/amsfonts/cm/cmbx8.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/c
+m/cmex10.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmmi10.pfb
+><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmmi12.pfb><C:/Program
+ Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmmi6.pfb><C:/Program Files/MiKTeX
+/fonts/type1/public/amsfonts/cm/cmmi7.pfb><C:/Program Files/MiKTeX/fonts/type1/
+public/amsfonts/cm/cmmi8.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfon
+ts/cm/cmmi9.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmmib10
+.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmr10.pfb><C:/Prog
+ram Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmr6.pfb><C:/Program Files/MiKT
+eX/fonts/type1/public/amsfonts/cm/cmr7.pfb><C:/Program Files/MiKTeX/fonts/type1
+/public/amsfonts/cm/cmr8.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfon
+ts/cm/cmr9.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmsy10.p
+fb><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmsy6.pfb><C:/Progra
+m Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmsy8.pfb><C:/Program Files/MiKTe
+X/fonts/type1/public/amsfonts/cm/cmsy9.pfb><C:/Program Files/MiKTeX/fonts/type1
+/public/amsfonts/euler/eufm10.pfb><C:/Program Files/MiKTeX/fonts/type1/public/a
+msfonts/symbols/msbm10.pfb>
+Output written on vit_detr_math_model_4.pdf (20 pages, 998555 bytes).
 PDF statistics:
- 1825 PDF objects out of 2073 (max. 8388607)
+ 1927 PDF objects out of 2073 (max. 8388607)
  78 named destinations out of 1000 (max. 500000)
- 194 words of extra memory for PDF output out of 10000 (max. 10000000)
+ 199 words of extra memory for PDF output out of 10000 (max. 10000000)
 

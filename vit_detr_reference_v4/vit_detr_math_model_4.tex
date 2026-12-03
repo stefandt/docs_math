@@ -289,8 +289,15 @@
 
 \begin{figure}[h!]
 	\centering
-	\includegraphics[width=\textwidth]{fig3_detr_encoder_decoder_detail}
-	\caption{Архітектура детектора DETR (Carion et al.): \textbf{A} --- макроконвеєр від візуального бекбону до голів передбачень; \textbf{B} --- детальна схема маршрутизації позиційних кодувань $\mathbf{P}_{\text{2D}}$ та об'єктних запитів $\mathbf{P}_{\text{query}}$ у запити ($\mathbf{Q}$), ключі ($\mathbf{K}$) та значення ($\mathbf{V}$) енкодера й декодера (Етапи 4--6).}
+	\begin{minipage}[c]{0.34\textwidth}
+		\centering
+		\includegraphics[width=\linewidth]{fig3a_detr_macro_pipeline}
+	\end{minipage}\hfill
+	\begin{minipage}[c]{0.64\textwidth}
+		\centering
+		\includegraphics[width=\linewidth]{fig3b_detr_decoder_detail}
+	\end{minipage}
+	\caption{Архітектура детектора DETR (розділена на два вузли, подані поряд): \textbf{A} (ліворуч) --- макроконвеєр від нормованого виходу ViT $\tilde{\mathbf{Z}}^{(L)}$ через просторову пам'ять $\mathbf{F}$ до паралельних голів регресії $\hat{\mathbf{B}}$ та сигмоїдної класифікації $\hat{\mathbf{P}} \in [0, 1]^{M \times N_{\text{cls}}}$; \textbf{B} (праворуч) --- внутрішня Pre-Norm будова шару декодера ($\times L_{\text{dec}}$) із маршрутизацією навчених запитів $\mathbf{P}_{\text{query}}$ у $\mathbf{Q}_{\text{self}}, \mathbf{K}_{\text{self}}, \mathbf{Q}_{\text{cross}}$ та просторового кодування $\mathbf{P}_{\text{2D}}$ у $\mathbf{K}_{\text{cross}}$ (Етапи 4--6).}
 	\label{fig:detr_detail}
 \end{figure}
 
@@ -381,14 +388,14 @@
 \emph{(Виконується ітеративно на кожному шарі $l \in \{0, 1, \dots, L-1\}$)}
 
 \begin{notebox}
-\textbf{Навіщо існує та його роль:} Механізм уваги (Етап 2) виконує лише лінійне зважене усереднення векторів. Шар MLP відповідає за \textbf{нелінійну трансформацію та синтез нових абстрактних ознак усередині кожного окремого квадрата}. Тимчасове розширення розмірності ($D \to 4D$) створює простір вищої мірності, у якому гладка нелінійність $\text{GELU}$ здатна лінійно розділити складні комбінації локальних патернів і зібраного глобального контексту.
+\textbf{Навіщо існує та його роль:} Механізм уваги (Етап 2) виконує зважене усереднення векторів значень $\mathbf{V}$ (лінійне за $\mathbf{V}$ за фіксованих ваг уваги, але нелінійне за входом $\hat{\mathbf{Z}}^{(l)}$ через $\operatorname{softmax}(\mathbf{Q}\mathbf{K}^\top / \sqrt{d_k})$), змішуючи контекст між токенами без нелінійного перетворення ознак усередині окремого токена. Шар MLP відповідає за \textbf{нелінійну трансформацію та синтез нових абстрактних ознак усередині кожного окремого квадрата}. Тимчасове розширення розмірності ($D \to 4D$) створює простір вищої мірності, у якому гладка нелінійність $\text{GELU}$ здатна лінійно розділити складні комбінації локальних патернів і зібраного глобального контексту.
 \end{notebox}
 
 \textbf{Ланцюжок операцій та об'єкт на виході:}
 \[
 \mathbf{Z'}^{(l)} \xrightarrow{\text{LayerNorm}} \hat{\mathbf{Z}}^{(l)} \xrightarrow{\text{Linear}(D \to 4D)} \cdot \xrightarrow{\text{GELU}} \cdot \xrightarrow{\text{Linear}(4D \to D)} \mathbf{Y}_{\text{mlp}}^{(l)} \xrightarrow{\text{Add } (\mathbf{Z'}^{(l)} + \mathbf{Y}_{\text{mlp}}^{(l)})} \mathbf{Z}^{(l+1)} \in \mathbb{R}^{(N + 1) \times D}
 \]
-\emph{(Разом підшари А та Б утворюють один повний блок трансформера: $\text{LN} \to \text{MHSA} \to \text{Add} \to \text{LN} \to \text{MLP} \to \text{Add}$).} На виході утворюється \textbf{оновлена матриця потоку залишків} $\mathbf{Z}^{(l+1)} \in \mathbb{R}^{(N + 1) \times D}$ для входу наступного шару (а після $L$ кроків --- фінальна матриця ознак енкодера $\mathbf{Z}^{(L)}$).
+\emph{(Разом підшари А та Б утворюють один повний блок трансформера: $\text{LN} \to \text{MHSA} \to \text{Add} \to \text{LN} \to \text{MLP} \to \text{Add}$).} На виході кожного блоку утворюється \textbf{оновлена матриця потоку залишків} $\mathbf{Z}^{(l+1)} \in \mathbb{R}^{(N + 1) \times D}$ для входу наступного шару (а після $L$ блоків ненормований потік залишків $\mathbf{Z}^{(L)}$ проходить завершальну нормалізацію перед передачею в детектор).
 
 \begin{itemize}
     \item \textbf{Вхід:} Матриця $\mathbf{Z'}^{(l)} \in \mathbb{R}^{(N + 1) \times D}$, у якій кожен рядок уже збагачений контекстом сусідніх та дальніх квадратів.
@@ -409,32 +416,37 @@
     \[
     \mathbf{Z}^{(l+1)} = \mathbf{Z'}^{(l)} + \text{MLP}(\hat{\mathbf{Z}}^{(l)}) \in \mathbb{R}^{(N + 1) \times D}
     \]
-    Подається на вхід $(l+1)$-го блоку. Після $L$ послідовних ітерацій утворюється фінальна матриця енкодера $\mathbf{Z}^{(L)} \in \mathbb{R}^{(N + 1) \times D}$, де кожен рядок кодує семантику свого квадрата в контексті всього кадру.
+    Подається на вхід $(l+1)$-го блоку. Після $L$ послідовних ітерацій утворюється ненормована матриця потоку залишків $\mathbf{Z}^{(L)} \in \mathbb{R}^{(N + 1) \times D}$, де кожен рядок кодує семантику свого квадрата в контексті всього кадру. Оскільки у Pre-Norm ViT/DINOv2 кожен блок лише додає оновлення до потоку залишків без нормалізації на виході, на стику з детектором застосовується фінальний шар нормалізації енкодера:
+    \[
+    \tilde{\mathbf{Z}}^{(L)} = \text{LN}_{\text{final}}\big(\mathbf{Z}^{(L)}\big) \in \mathbb{R}^{(N + 1) \times D}
+    \]
+    із власними навченими параметрами масштабу та зсуву $\bm{\gamma}_{\text{final}}, \bm{\beta}_{\text{final}} \in \mathbb{R}^{1 \times D}$.
 \end{itemize}
 
 % ------------------------------------------------------------------------------
 \subsection{Етап 4. Адаптація виходу енкодера для локалізації (Backbone $\to$ Spatial Memory)}
 
 \begin{notebox}
-\textbf{Навіщо існує та його роль:} Переводить вихід універсального візуального бекбону в режим просторового детектора. Службовий токен \texttt{[CLS]} (та можливі register-токени в DINOv2) агрегує глобальну інформацію про весь кадр для задачі класифікації, але не прив'язаний до жодної координати. Його відкидання відновлює сувору бієкцію між рядками матриці та клітинками 2D-сітки зображення, необхідну для локалізації об'єктів.
+\textbf{Навіщо існує та його роль:} Переводить вихід універсального візуального бекбону в режим просторового детектора. Спочатку фінальний шар $\text{LN}_{\text{final}}$ стабілізує масштаб координат вихідного потоку залишків енкодера, який інакше зростає з глибиною $L$. Далі відкидається службовий токен \texttt{[CLS]} (та можливі register-токени в DINOv2), який агрегує глобальну інформацію для класифікації, але не прив'язаний до жодної координати, що відновлює сувору бієкцію між рядками матриці та клітинками 2D-сітки зображення.
 \end{notebox}
 
 \textbf{Ланцюжок операцій та об'єкт на виході:}
 \[
-\mathbf{Z}^{(L)} \in \mathbb{R}^{(N + 1) \times D} \xrightarrow{\text{Slice } [1:N]} \mathbf{F} \in \mathbb{R}^{N \times D} \quad (\text{плюс таблиця } \mathbf{P}_{\text{2D}} \in \mathbb{R}^{N \times D})
+\mathbf{Z}^{(L)} \xrightarrow{\text{LN}_{\text{final}}} \tilde{\mathbf{Z}}^{(L)} \in \mathbb{R}^{(N + 1) \times D} \xrightarrow{\text{Slice } [1:N]} \mathbf{F} \in \mathbb{R}^{N \times D} \quad (\text{плюс таблиця } \mathbf{P}_{\text{2D}} \in \mathbb{R}^{N \times D})
 \]
 На виході утворюється \textbf{просторова пам'ять ознак сцени} $\mathbf{F} \in \mathbb{R}^{N \times D}$ (еквівалент 2D-карти ознак $\frac{H}{P} \times \frac{W}{P} \times D$).
 
 \begin{itemize}
-    \item \textbf{Вхід:} Фінальна матриця енкодера $\mathbf{Z}^{(L)} \in \mathbb{R}^{(N + 1) \times D}$.
+    \item \textbf{Вхід:} Ненормована вихідна матриця $L$-го блоку енкодера $\mathbf{Z}^{(L)} \in \mathbb{R}^{(N + 1) \times D}$.
 
     \item \textbf{Шар обробки (математика та сенс):}
     \begin{itemize}
-        \item Оператор зрізу рядків $\mathbf{S}_{\text{spatial}} = \begin{bmatrix} \mathbf{0}_{N \times 1} & \mathbf{I}_N \end{bmatrix} \in \{0, 1\}^{N \times (N+1)}$, який відкидає $0$-й рядок $\mathbf{z}_{\text{cls}}^{(L)}$ (та службові register-токени, якщо вони є в бекбоні на кшталт DINOv2).
+        \item Фінальна порядкова нормалізація енкодера $\tilde{\mathbf{Z}}^{(L)} = \text{LN}_{\text{final}}(\mathbf{Z}^{(L)}) \in \mathbb{R}^{(N + 1) \times D}$ із параметрами $\bm{\gamma}_{\text{final}}, \bm{\beta}_{\text{final}} \in \mathbb{R}^{1 \times D}$ (оскільки $\text{LN}_{\text{final}}$ діє порядково, вона комутує зі зрізом рядків: $\mathbf{S}_{\text{spatial}}\,\text{LN}_{\text{final}}(\mathbf{Z}^{(L)}) \equiv \text{LN}_{\text{final}}(\mathbf{S}_{\text{spatial}}\mathbf{Z}^{(L)})$).
+        \item Оператор зрізу рядків $\mathbf{S}_{\text{spatial}} = \begin{bmatrix} \mathbf{0}_{N \times 1} & \mathbf{I}_N \end{bmatrix} \in \{0, 1\}^{N \times (N+1)}$, який відкидає $0$-й рядок $\tilde{\mathbf{z}}_{\text{cls}}^{(L)}$ (та службові register-токени, якщо вони є в бекбоні на кшталт DINOv2).
         \item Матриця фіксованого 2D просторового позиційного кодування $\mathbf{P}_{\text{2D}} \in \mathbb{R}^{N \times D}$ (синусоїдальна функція координат $(i, j)$ сітки $\frac{H}{P} \times \frac{W}{P}$), що використовується для геометричної адресації ключів у декодері.
     \end{itemize}
     \[
-    \mathbf{F} = \mathbf{S}_{\text{spatial}}\mathbf{Z}^{(L)} \in \mathbb{R}^{N \times D}
+    \mathbf{F} = \mathbf{S}_{\text{spatial}}\tilde{\mathbf{Z}}^{(L)} = \mathbf{S}_{\text{spatial}}\,\text{LN}_{\text{final}}\big(\mathbf{Z}^{(L)}\big) \in \mathbb{R}^{N \times D}
     \]
     Вилучення нелокального агрегатора \texttt{[CLS]} відновлює строгу відповідність «один рядок --- одна фізична клітинка кадру».
 
@@ -458,24 +470,27 @@
 
 \textbf{Ланцюжок операцій та об'єкт на виході:}
 \[
-\mathbf{O}^{(r)} \xrightarrow{\text{Self-Attn + Add}} \mathbf{O'}^{(r)} \xrightarrow{\text{Cross-Attn}(\mathbf{Q}=\mathbf{O'},\, \mathbf{K},\mathbf{V}=\mathbf{F}) + \text{Add}} \mathbf{O''}^{(r)} \xrightarrow{\text{MLP + Add}} \mathbf{O}^{(r+1)} \in \mathbb{R}^{M \times D}
+\mathbf{O}^{(r)} \xrightarrow{\text{Self-Attn}(+\mathbf{P}_{\text{query}}) + \text{Add}} \mathbf{O'}^{(r)} \xrightarrow{\text{Cross-Attn}(\mathbf{Q}=\tilde{\mathbf{O'}}+\mathbf{P}_{\text{query}},\, \mathbf{K}=\mathbf{F}+\mathbf{P}_{\text{2D}},\, \mathbf{V}=\mathbf{F}) + \text{Add}} \mathbf{O''}^{(r)} \xrightarrow{\text{MLP + Add}} \mathbf{O}^{(r+1)} \in \mathbb{R}^{M \times D}
 \]
 На виході утворюється \textbf{матриця об'єктних ембедингів} $\mathbf{O}^{(L_{\text{dec}})} \in \mathbb{R}^{M \times D}$, де кожен рядок описує один конкретний екземпляр об'єкта.
 
 \begin{itemize}
     \item \textbf{Вхід:}
     \begin{itemize}
-        \item Просторова пам'ять ознак зображення $\mathbf{F} \in \mathbb{R}^{N \times D}$.
-        \item Матриця об'єктних слотів $\mathbf{O}^{(r)} \in \mathbb{R}^{M \times D}$, ініціалізована при $r = 0$ навченою матрицею слотів-шукачів $\mathbf{O}^{(0)} \in \mathbb{R}^{M \times D}$.
+        \item Просторова пам'ять ознак зображення $\mathbf{F} \in \mathbb{R}^{N \times D}$ та таблиця просторових координат $\mathbf{P}_{\text{2D}} \in \mathbb{R}^{N \times D}$.
+        \item Матриця контент-стану об'єктних слотів $\mathbf{O}^{(r)} \in \mathbb{R}^{M \times D}$, ініціалізована у класичній схемі DETR нулями $\mathbf{O}^{(0)} = \mathbf{0}_{M \times D}$, разом із навченою матрицею позиційних ембедингів запитів $\mathbf{P}_{\text{query}} \in \mathbb{R}^{M \times D}$. \emph{(У двоетапних детекторах на кшталт Deformable DETR та RF-DETR початковий стан $\mathbf{O}^{(0)}$ і запити $\mathbf{P}_{\text{query}}$ формуються з топових пропозицій енкодера, проте подальша маршрутизація $\mathbf{P}_{\text{query}}$ в увазі ідентична.)}
     \end{itemize}
 
     \item \textbf{Шар обробки (математика та сенс):}
     \begin{itemize}
-        \item \emph{Підшар 5.1 (Self-Attention між слотами):} матриці $\mathbf{W}_{Q,\text{self}}^{(r,m)}, \mathbf{W}_{K,\text{self}}^{(r,m)}, \mathbf{W}_{V,\text{self}}^{(r,m)} \in \mathbb{R}^{D \times d_k}$ формують матрицю взаємодії слотів $\mathbf{A}_{\text{self}}^{(r,m)} \in \mathbb{R}^{M \times M}$:
+        \item \emph{Підшар 5.1 (Self-Attention між слотами):} нехай $\tilde{\mathbf{O}}^{(r)} = \text{LN}(\mathbf{O}^{(r)})$. Навчені позиційні запити $\mathbf{P}_{\text{query}}$ додаються як до запитів $\mathbf{Q}_{\text{self}}$, так і до ключів $\mathbf{K}_{\text{self}}$ (але не до значень $\mathbf{V}_{\text{self}}$), що дозволяє слотам розрізняти одне одного вже на першому кроці $r = 0$ при $\mathbf{O}^{(0)} = \mathbf{0}$:
         \[
-        \mathbf{O'}^{(r)} = \mathbf{O}^{(r)} + \text{MHSA}_{\text{self}}\big(\text{LN}(\mathbf{O}^{(r)})\big) \in \mathbb{R}^{M \times D}
+        \mathbf{Q}_{\text{self}}^{(r,m)} = \big(\tilde{\mathbf{O}}^{(r)} + \mathbf{P}_{\text{query}}\big)\mathbf{W}_{Q,\text{self}}^{(r,m)}, \quad \mathbf{K}_{\text{self}}^{(r,m)} = \big(\tilde{\mathbf{O}}^{(r)} + \mathbf{P}_{\text{query}}\big)\mathbf{W}_{K,\text{self}}^{(r,m)}, \quad \mathbf{V}_{\text{self}}^{(r,m)} = \tilde{\mathbf{O}}^{(r)}\mathbf{W}_{V,\text{self}}^{(r,m)} \in \mathbb{R}^{M \times d_k}
         \]
-        \item \emph{Підшар 5.2 (Cross-Attention слотів до зображення):} запити генеруються зі слотів, а ключі й значення --- з ознак зображення:
+        \[
+        \mathbf{A}_{\text{self}}^{(r,m)} = \text{softmax}_{\text{row}}\!\left(\frac{\mathbf{Q}_{\text{self}}^{(r,m)}\big(\mathbf{K}_{\text{self}}^{(r,m)}\big)^T}{\sqrt{d_k}}\right) \in \mathbb{R}^{M \times M}, \qquad \mathbf{O'}^{(r)} = \mathbf{O}^{(r)} + \text{MHSA}_{\text{self}}\big(\mathbf{Q}_{\text{self}}, \mathbf{K}_{\text{self}}, \mathbf{V}_{\text{self}}\big) \in \mathbb{R}^{M \times D}
+        \]
+        \item \emph{Підшар 5.2 (Cross-Attention слотів до зображення):} запити формуються з нормалізованого стану слотів та $\mathbf{P}_{\text{query}}$, ключі --- з просторової пам'яті $\mathbf{F}$ та $\mathbf{P}_{\text{2D}}$, а значення --- безпосередньо з $\mathbf{F}$:
         \[
         \mathbf{Q}_{\text{cross}}^{(r,m)} = \big(\text{LN}(\mathbf{O'}^{(r)}) + \mathbf{P}_{\text{query}}\big)\mathbf{W}_{Q,\text{cross}}^{(r,m)} \in \mathbb{R}^{M \times d_k}
         \]
@@ -501,12 +516,12 @@
 \subsection{Етап 6. Вихідні голови передбачень (Prediction Heads)}
 
 \begin{notebox}
-\textbf{Навіщо існує та його роль:} Декодує абстрактні $D$-вимірні вектори знайдених об'єктів у фізично інтерпретовані величини: неперервні нормовані координати обмежувальної рамки та дискретний розподіл імовірностей класів. Спеціальний фоновий клас $\varnothing$ («немає об'єкта») дозволяє моделі відсіювати зайві слоти, коли реальних об'єктів на кадрі менше за $M$.
+\textbf{Навіщо існує та його роль:} Декодує абстрактні $D$-вимірні вектори знайдених об'єктів у фізично інтерпретовані величини: неперервні нормовані координати обмежувальної рамки та незалежні ймовірності належності до цільових класів. У схемі з поелементною сигмоїдою та Focal Loss (RF-DETR, Deformable DETR, DINO) окремий фоновий клас $\varnothing$ не потрібен: порожні слоти просто отримують низькі ймовірності за всіма $N_{\text{cls}}$ класами ($\hat{P}_{i, c} \to 0$).
 \end{notebox}
 
 \textbf{Ланцюжок операцій та об'єкт на виході:}
 \[
-\mathbf{O}^{(L_{\text{dec}})} \in \mathbb{R}^{M \times D} \begin{cases} \xrightarrow{\text{MLP}_{\text{box}} \to \sigma} \hat{\mathbf{B}} \in [0, 1]^{M \times 4} \\ \xrightarrow{\text{Linear}_{\text{cls}} \to \text{softmax}/\sigma} \hat{\mathbf{P}} \in [0, 1]^{M \times (N_{\text{cls}} + 1)} \end{cases}
+\mathbf{O}^{(L_{\text{dec}})} \in \mathbb{R}^{M \times D} \begin{cases} \xrightarrow{\text{MLP}_{\text{box}} \to \sigma} \hat{\mathbf{B}} \in [0, 1]^{M \times 4} \\ \xrightarrow{\text{Linear}_{\text{cls}} \to \sigma} \hat{\mathbf{P}} \in [0, 1]^{M \times N_{\text{cls}}} \end{cases}
 \]
 На виході утворюються \textbf{дві фінальні матриці детекції}: геометрія рамок $\hat{\mathbf{B}}$ та класифікаційні впевненості $\hat{\mathbf{P}}$.
 
@@ -519,19 +534,19 @@
         \[
         \hat{\mathbf{B}} = \sigma\!\Big(\text{ReLU}\big(\text{ReLU}(\mathbf{O}^{(L_{\text{dec}})}\mathbf{W}_{b1} + \mathbf{1}_M\mathbf{b}_{\text{bias},b1})\mathbf{W}_{b2} + \mathbf{1}_M\mathbf{b}_{\text{bias},b2}\big)\mathbf{W}_{b3} + \mathbf{1}_M\mathbf{b}_{\text{bias},b3}\Big) \in [0, 1]^{M \times 4}
         \]
-        \item \textbf{Голова класифікації (Class Head):} лінійна проєкція $\mathbf{W}_{\text{cls}} \in \mathbb{R}^{D \times (N_{\text{cls}} + 1)}$ ($\mathbf{b}_{\text{bias},\text{cls}} \in \mathbb{R}^{1 \times (N_{\text{cls}} + 1)}$) із нормалізацією (порядковий $\text{softmax}$ у класичному DETR або поелементна сигмоїда $\sigma(\cdot)$ з Focal Loss у RF-DETR):
+        \item \textbf{Голова класифікації (Class Head):} лінійна проєкція $\mathbf{W}_{\text{cls}} \in \mathbb{R}^{D \times N_{\text{cls}}}$ ($\mathbf{b}_{\text{bias},\text{cls}} \in \mathbb{R}^{1 \times N_{\text{cls}}}$) із поелементною сигмоїдою $\sigma(x) = (1 + e^{-x})^{-1}$ (узгоджена з бінарним Focal Loss на Етапі 8):
         \[
-        \hat{\mathbf{P}} = \text{softmax}_{\text{row}}\!\big(\mathbf{O}^{(L_{\text{dec}})}\mathbf{W}_{\text{cls}} + \mathbf{1}_M\mathbf{b}_{\text{bias},\text{cls}}\big) \in [0, 1]^{M \times (N_{\text{cls}} + 1)}
+        \hat{\mathbf{P}} = \sigma\!\big(\mathbf{O}^{(L_{\text{dec}})}\mathbf{W}_{\text{cls}} + \mathbf{1}_M\mathbf{b}_{\text{bias},\text{cls}}\big) \in [0, 1]^{M \times N_{\text{cls}}}
         \]
     \end{itemize}
-    Обидві голови діють \textbf{суворо порядково} й розщеплюють абстрактний об'єктний вектор на фізичні величини: нормовані координати центра, ширини та висоти $(c_x, c_y, w, h_{\text{box}}) \in [0, 1]^4$ і ймовірності класів, де $(N_{\text{cls}} + 1)$-й клас $\varnothing$ дозволяє порожнім слотам сигналізувати про відсутність об'єкта.
+    Обидві голови діють \textbf{суворо порядково} й розщеплюють абстрактний об'єктний вектор на фізичні величини: нормовані координати центра, ширини та висоти $(c_x, c_y, w, h_{\text{box}}) \in [0, 1]^4$ та $N_{\text{cls}}$ незалежних бінарних імовірностей класів (де фоновий слот $\varnothing$ кодується нульовим вектором цільових міток на Етапі 8). \emph{(У класичному DETR замість $N_{\text{cls}}$ незалежних сигмоїд використовується проєкція розмірності $D \times (N_{\text{cls}} + 1)$ із порядковим $\text{softmax}_{\text{row}}$ та окремим $(N_{\text{cls}} + 1)$-м фоновим класом $\varnothing$, що навчається через зважену крос-ентропію.)}
 
-    \item \textbf{Апаратна реалізація та рушії:} Надлегкі фінальні матричні множення (\texttt{GEMM} розмірів $(M, D) \times (D, 4)$ та $(M, D) \times (D, N_{\text{cls}} + 1)$). Постобробка результатів на інференсі зводиться до порогової фільтрації $\max_{c \le N_{\text{cls}}} \hat{P}_{j, c} > \tau$ та множення координат на $(W, H)$ --- без витратного перебору рамок у Non-Maximum Suppression (NMS).
+    \item \textbf{Апаратна реалізація та рушії:} Надлегкі фінальні матричні множення (\texttt{GEMM} розмірів $(M, D) \times (D, 4)$ та $(M, D) \times (D, N_{\text{cls}})$). Постобробка результатів на інференсі зводиться до порогової фільтрації $\max_{c \le N_{\text{cls}}} \hat{P}_{j, c} > \tau$ та множення координат на $(W, H)$ --- без витратного перебору рамок у Non-Maximum Suppression (NMS).
 
     \item \textbf{Вихід:} Пара фінальних матриць детекції:
     \begin{itemize}
         \item $\hat{\mathbf{B}} \in [0, 1]^{M \times 4}$ --- координати обмежувальних рамок;
-        \item $\hat{\mathbf{P}} \in [0, 1]^{M \times (N_{\text{cls}} + 1)}$ --- розподіли ймовірностей класів для кожного з $M$ слотів.
+        \item $\hat{\mathbf{P}} \in [0, 1]^{M \times N_{\text{cls}}}$ --- матриця сигмоїдних імовірностей цільових класів для кожного з $M$ слотів.
     \end{itemize}
 \end{itemize}
 
@@ -556,8 +571,9 @@
 
 \begin{itemize}
     \item $G$ --- кількість реальних об'єктів, розмічених на поточному зображенні ($0 \le G \le M$, зазвичай $G \ll M$);
-    \item $\mathbf{B}_{\text{gt}} \in [0, 1]^{G \times 4}$ --- матриця еталонних нормованих рамок, де кожен рядок $\mathbf{b}_j = (c_{x,j}, c_{y,j}, w_j, h_{\text{box},j})$ задає центр, ширину та висоту $j$-го об'єкта;
-    \item $\mathbf{c}_{\text{gt}} \in \{1, \dots, N_{\text{cls}}\}^G$ --- вектор істинних індексів класів для реальних об'єктів (доповнений $M - G$ фіктивними слотами фонового класу $\varnothing$ «немає об'єкта» до повної довжини $M$);
+    \item $\mathbf{B}_{\text{gt}} \in [0, 1]^{G \times 4}$ --- матриця еталонних нормованих рамок \textbf{без доповнення} (для $G$ реальних об'єктів), де кожен рядок $\mathbf{b}_j = (c_{x,j}, c_{y,j}, w_j, h_{\text{box},j})$ задає центр, ширину та висоту $j$-го об'єкта;
+    \item $\mathbf{c}_{\text{gt}} \in \{1, \dots, N_{\text{cls}}\}^G$ --- вектор істинних індексів класів \textbf{без доповнення} (лише для $G$ реальних об'єктів, використовується під час зіставлення на Етапі~7);
+    \item $\tilde{\mathbf{c}}_{\text{gt}} = (c_{\text{gt},1}, \dots, c_{\text{gt},G}, \underbrace{\varnothing, \dots, \varnothing}_{M - G}) \in \{1, \dots, N_{\text{cls}}, \varnothing\}^M$ та індикаторна матриця $\mathbf{T} \in \{0, 1\}^{M \times N_{\text{cls}}}$ --- представлення класів \textbf{із доповненням} $M - G$ фонових слотів для обчислення класифікаційної втрати на Етапі~8 (відповідно для формулювання з класом $\varnothing$ та для сигмоїдної класифікації без $\varnothing$);
     \item $\mathfrak{S}_M$ --- група всіх перестановок множини індексів $\{1, \dots, M\}$; перестановка $\pi \in \mathfrak{S}_M$ ставить у відповідність $j$-му еталонному слоту передбачений рядок із номером $\pi(j)$.
 \end{itemize}
 
@@ -577,8 +593,8 @@
 \begin{itemize}
     \item \textbf{Вхід:}
     \begin{itemize}
-        \item Матриці передбачень моделі з виходу Етапу 6: координати рамок $\hat{\mathbf{B}} \in [0, 1]^{M \times 4}$ та розподіли класів $\hat{\mathbf{P}} \in [0, 1]^{M \times (N_{\text{cls}} + 1)}$ (або матриця ймовірностей цільових класів $\hat{\mathbf{P}} \in [0, 1]^{M \times N_{\text{cls}}}$ при використанні сигмоїди та Focal Loss).
-        \item Еталонна розмітка кадру: $\mathbf{B}_{\text{gt}} \in [0, 1]^{G \times 4}$ та вектор класів $\mathbf{c}_{\text{gt}} \in \{1, \dots, N_{\text{cls}}\}^G$.
+        \item Матриці передбачень моделі з виходу Етапу 6: координати рамок $\hat{\mathbf{B}} \in [0, 1]^{M \times 4}$ та сигмоїдні впевненості цільових класів $\hat{\mathbf{P}} \in [0, 1]^{M \times N_{\text{cls}}}$ (у класичному DETR із $\text{softmax}_{\text{row}}$ --- матриця $\hat{\mathbf{P}} \in [0, 1]^{M \times (N_{\text{cls}} + 1)}$).
+        \item Еталонна розмітка кадру (без доповнення): $\mathbf{B}_{\text{gt}} \in [0, 1]^{G \times 4}$ та вектор класів $\mathbf{c}_{\text{gt}} \in \{1, \dots, N_{\text{cls}}\}^G$.
     \end{itemize}
 
     \item \textbf{Шар обробки (математика та сенс):}
@@ -619,7 +635,7 @@
 
 \textbf{Ланцюжок операцій та об'єкт на виході:}
 \[
-(\hat{\mathbf{B}}, \hat{\mathbf{P}}),\; (\mathbf{B}_{\text{gt}}, \mathbf{c}_{\text{gt}}),\; \hat{\pi} \xrightarrow{\text{Align by } \hat{\pi}} \begin{cases} \mathcal{L}_{\text{Focal}}(\hat{\mathbf{P}}, \mathbf{c}_{\text{gt}}, \hat{\pi}) \\ \mathcal{L}_{L_1}(\hat{\mathbf{B}}_{\mathcal{I}_{\text{pos}}}, \mathbf{B}_{\text{gt}}) \\ \mathcal{L}_{\text{GIoU}}(\hat{\mathbf{B}}_{\mathcal{I}_{\text{pos}}}, \mathbf{B}_{\text{gt}}) \end{cases} \xrightarrow{\text{Weighted Sum}} \mathcal{L}_{\text{total}} \in \mathbb{R} \xrightarrow{\text{Backprop}} \nabla_{\theta}\mathcal{L}_{\text{total}}
+(\hat{\mathbf{B}}, \hat{\mathbf{P}}),\; (\mathbf{B}_{\text{gt}}, \mathbf{c}_{\text{gt}}),\; \hat{\pi} \xrightarrow{\text{Align by } \hat{\pi}} \begin{cases} \mathcal{L}_{\text{Focal}}(\hat{\mathbf{P}}, \mathbf{T}) \\ \mathcal{L}_{L_1}(\hat{\mathbf{B}}_{\mathcal{I}_{\text{pos}}}, \mathbf{B}_{\text{gt}}) \\ \mathcal{L}_{\text{GIoU}}(\hat{\mathbf{B}}_{\mathcal{I}_{\text{pos}}}, \mathbf{B}_{\text{gt}}) \end{cases} \xrightarrow{\text{Weighted Sum}} \mathcal{L}_{\text{total}} \in \mathbb{R} \xrightarrow{\text{Backprop}} \nabla_{\theta}\mathcal{L}_{\text{total}}
 \]
 На виході утворюється \textbf{скалярна функція втрат $\mathcal{L}_{\text{total}} \in \mathbb{R}$} та тензори градієнтів $\nabla_{\theta}\mathcal{L}_{\text{total}}$ для оновлення всіх параметрів моделі $\theta$.
 
@@ -627,19 +643,19 @@
     \item \textbf{Вхід:}
     \begin{itemize}
         \item Тензори передбачень $\hat{\mathbf{B}} \in [0, 1]^{M \times 4}$ та логіти/ймовірності класів $\hat{\mathbf{P}}$, утримані в обчислювальному графі \texttt{autograd}.
-        \item Еталонна розмітка $\mathbf{B}_{\text{gt}} \in [0, 1]^{G \times 4}$, класи $\mathbf{c}_{\text{gt}}$ та перестановка $\hat{\pi}$.
+        \item Еталонна розмітка без доповнення $\mathbf{B}_{\text{gt}} \in [0, 1]^{G \times 4}$, $\mathbf{c}_{\text{gt}} \in \{1, \dots, N_{\text{cls}}\}^G$ (або доповнений вектор $\tilde{\mathbf{c}}_{\text{gt}} \in \{1, \dots, N_{\text{cls}}, \varnothing\}^M$ для softmax-постановки) та перестановка $\hat{\pi}$.
     \end{itemize}
 
     \item \textbf{Шар обробки (математика та сенс):}
     \begin{enumerate}
-        \item \emph{Класифікаційна втрата (Focal Loss для всіх $M$ слотів):} формується бінарна цільова матриця $\mathbf{T} \in \{0, 1\}^{M \times N_{\text{cls}}}$, у якій $T_{\hat{\pi}(j), c_j} = 1$ для позитивних пар $j \in \{1, \dots, G\}$, а всі інші елементи (включно з усіма рядками негативних слотів $i \in \mathcal{I}_{\text{neg}}$) дорівнюють $0$. Для ймовірності $\hat{P}_{i, c}$ визначаються впевненість у правильному стані $p_t$ та балансуючий коефіцієнт $\alpha_t$:
+        \item \emph{Класифікаційна втрата (бінарний Focal Loss для всіх $M$ слотів):} оскільки вихід $\hat{\mathbf{P}} \in [0, 1]^{M \times N_{\text{cls}}}$ на Етапі 6 обчислюється через поелементну сигмоїду $\sigma(\cdot)$, ймовірності класів є незалежними, і окремий стовпець для фону $\varnothing$ не потрібен. Із недоповненого вектора $\mathbf{c}_{\text{gt}}$ та перестановки $\hat{\pi}$ формується доповнена бінарна цільова матриця $\mathbf{T} \in \{0, 1\}^{M \times N_{\text{cls}}}$, у якій $T_{\hat{\pi}(j), c_j} = 1$ для позитивних пар $j \in \{1, \dots, G\}$, а всі інші елементи (включно з усіма рядками негативних слотів $i \in \mathcal{I}_{\text{neg}}$, де $\mathbf{T}_{i,:} = \mathbf{0}_{1 \times N_{\text{cls}}}$) дорівнюють $0$. Для сигмоїдної ймовірності $\hat{P}_{i, c}$ визначаються впевненість у правильному стані $p_t$ та балансуючий коефіцієнт $\alpha_t$:
         \[
         p_t(i, c) = \begin{cases} \hat{P}_{i, c}, & T_{i, c} = 1 \\ 1 - \hat{P}_{i, c}, & T_{i, c} = 0 \end{cases}, \qquad \alpha_t(i, c) = \begin{cases} \alpha, & T_{i, c} = 1 \\ 1 - \alpha, & T_{i, c} = 0 \end{cases}
         \]
         \[
         \mathcal{L}_{\text{Focal}} = -\frac{1}{\max(G, 1)} \sum_{i=1}^{M} \sum_{c=1}^{N_{\text{cls}}} \alpha_t(i, c)\,\big(1 - p_t(i, c)\big)^{\gamma_{\text{foc}}} \log\big(p_t(i, c)\big)
         \]
-        де параметр фокусування $\gamma_{\text{foc}}$ (стандартно $\gamma_{\text{foc}} = 2$) обнуляє внесок впевнено розпізнаних порожніх слотів ($p_t \to 1 \implies (1 - p_t)^2 \to 0$), а $\alpha \approx 0.25$ вирівнює баланс класів. \emph{(У базовому DETR замість Focal Loss застосовується зважена крос-ентропія $-\sum_{i=1}^M \log \hat{P}_{i, c_{\hat{\pi}^{-1}(i)}}$ з понижувальним множником $0.1$ для фонового класу $\varnothing$).}
+        де параметр фокусування $\gamma_{\text{foc}}$ (стандартно $\gamma_{\text{foc}} = 2$) обнуляє внесок впевнено розпізнаних порожніх слотів ($p_t \to 1 \implies (1 - p_t)^2 \to 0$), а $\alpha \approx 0.25$ вирівнює баланс класів. \emph{(У базовому DETR замість Focal Loss використовується доповнений вектор $\tilde{\mathbf{c}}_{\text{gt}} \in \{1, \dots, N_{\text{cls}}, \varnothing\}^M$ та зважена крос-ентропія $-\sum_{i=1}^M \log \hat{P}_{i, \tilde{c}_{\text{gt}, \hat{\pi}^{-1}(i)}}$ із понижувальним множником $0.1$ для фонового класу $\varnothing$).}
 
         \item \emph{Координатна $L_1$-втрата (лише для $G$ позитивних пар):}
         \[
