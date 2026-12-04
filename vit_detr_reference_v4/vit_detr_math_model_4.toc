@@ -11,13 +11,13 @@
 \contentsline {subsection}{\numberline {2.3}Етап 1. Токенізація патчів та позиційне кодування (Patch \& Position Embedding)}{9}{subsection.2.3}%
 \contentsline {subsection}{\numberline {2.4}Етап 2. Блок Енкодера (Підшар А) --- Багатоголова самоувага (Pre-Norm MHSA)}{11}{subsection.2.4}%
 \contentsline {subsection}{\numberline {2.5}Етап 3. Блок Енкодера (Підшар Б) --- Потокенний нелінійний шар (Pre-Norm MLP)}{12}{subsection.2.5}%
-\contentsline {subsection}{\numberline {2.6}Етап 4. Адаптація виходу енкодера для локалізації: класична пам'ять та багатомасштабна піраміда (Backbone $\to $ Decoder Memory)}{13}{subsection.2.6}%
+\contentsline {subsection}{\numberline {2.6}Етап 4. Адаптація виходу енкодера для локалізації: класична пам'ять та багатомасштабна піраміда (Backbone $\to $ Decoder Memory)}{14}{subsection.2.6}%
 \contentsline {subsubsection}{\numberline {2.6.1}Матриця просторового позиційного кодування $\mathbf {P}_{\text {2D}}$: сенс та ініціалізація}{14}{subsubsection.2.6.1}%
-\contentsline {subsubsection}{\numberline {2.6.2}Одномасштабна пам'ять для класичного DETR}{14}{subsubsection.2.6.2}%
-\contentsline {subsubsection}{\numberline {2.6.3}Багатомасштабна піраміда ознак для деформовного декодера (Deformable DETR, LW-DETR, RF-DETR)}{15}{subsubsection.2.6.3}%
-\contentsline {subsection}{\numberline {2.7}Етап 5. Декодер детектора --- Перехресна увага слотів (Object Queries \& Cross-Attention)}{17}{subsection.2.7}%
-\contentsline {subsection}{\numberline {2.8}Етап 6. Вихідні голови передбачень (Prediction Heads)}{18}{subsection.2.8}%
-\contentsline {section}{\numberline {3}Математична модель етапу навчання: біпартитне зіставлення та функція втрат}{20}{section.3}%
-\contentsline {subsection}{\numberline {3.1}Символьні позначення етапу навчання}{20}{subsection.3.1}%
-\contentsline {subsection}{\numberline {3.2}Етап 7. Біпартитне зіставлення передбачень із розміткою (Hungarian Matching)}{21}{subsection.3.2}%
-\contentsline {subsection}{\numberline {3.3}Етап 8. Складена функція втрат множини (Focal + $L_1$ + GIoU) та оновлення ваг}{22}{subsection.3.3}%
+\contentsline {subsubsection}{\numberline {2.6.2}Одномасштабна пам'ять для класичного DETR}{15}{subsubsection.2.6.2}%
+\contentsline {subsubsection}{\numberline {2.6.3}Багатомасштабна піраміда ознак для деформовного декодера (Deformable DETR, LW-DETR, RF-DETR)}{16}{subsubsection.2.6.3}%
+\contentsline {subsection}{\numberline {2.7}Етап 5. Декодер детектора --- Перехресна увага слотів (Object Queries \& Cross-Attention)}{18}{subsection.2.7}%
+\contentsline {subsection}{\numberline {2.8}Етап 6. Вихідні голови передбачень (Prediction Heads)}{19}{subsection.2.8}%
+\contentsline {section}{\numberline {3}Математична модель етапу навчання: біпартитне зіставлення та функція втрат}{21}{section.3}%
+\contentsline {subsection}{\numberline {3.1}Символьні позначення етапу навчання}{21}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}Етап 7. Біпартитне зіставлення передбачень із розміткою (Hungarian Matching)}{22}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Етап 8. Складена функція втрат множини (Focal + $L_1$ + GIoU) та оновлення ваг}{23}{subsection.3.3}%

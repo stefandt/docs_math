@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.29 (MiKTeX 26.2) (preloaded format=pdflatex 2026.5.10)  4 DEC 2026 08:17
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (MiKTeX 26.2) (preloaded format=pdflatex 2026.5.10)  4 DEC 2026 08:45
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -903,68 +903,65 @@ cmr/bx/n/10.95 W[]\OML/cmm/m/it/10.95 ; \OT1/cmr/bx/n/10.95 W[]$ \T2A/cmr/m/n/1
 0.95 усiх го-лiв об'№днують
  []
 
-[12]
+[12] [13]
 
 Package hyperref Warning: Token not allowed in a PDF string (Unicode):
-(hyperref)                removing `math shift' on input line 388.
-
-
-Package hyperref Warning: Token not allowed in a PDF string (Unicode):
-(hyperref)                removing `\to' on input line 388.
+(hyperref)                removing `math shift' on input line 401.
 
 
 Package hyperref Warning: Token not allowed in a PDF string (Unicode):
-(hyperref)                removing `math shift' on input line 388.
+(hyperref)                removing `\to' on input line 401.
 
 
 Package hyperref Warning: Token not allowed in a PDF string (Unicode):
-(hyperref)                removing `math shift' on input line 399.
+(hyperref)                removing `math shift' on input line 401.
 
 
 Package hyperref Warning: Token not allowed in a PDF string (Unicode):
-(hyperref)                removing `subscript' on input line 399.
+(hyperref)                removing `math shift' on input line 412.
 
 
 Package hyperref Warning: Token not allowed in a PDF string (Unicode):
-(hyperref)                removing `math shift' on input line 399.
+(hyperref)                removing `subscript' on input line 412.
 
-[13] [14]
-Overfull \hbox (13.55309pt too wide) in paragraph at lines 451--451
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 412.
+
+[14] [15]
+Overfull \hbox (13.55309pt too wide) in paragraph at lines 464--464
 []\T2A/cmr/bx/n/10.95 Багатомасштабна пi-ра-мi-да ознак для де-фор-мов-но-го де
 -ко-де-ра (Deformable DETR,
  []
 
 
-Overfull \hbox (4.12651pt too wide) in paragraph at lines 453--454
+Overfull \hbox (4.12651pt too wide) in paragraph at lines 466--467
 \T2A/cmr/m/n/10.95 У су-ча-сних де-те-кто-рах iз де-фор-мов-ним де-ко-де-ром (\
 T2A/cmr/bx/n/10.95 Deformable DETR\T2A/cmr/m/n/10.95 , \T2A/cmr/bx/n/10.95 LW-D
 ETR\T2A/cmr/m/n/10.95 , \T2A/cmr/bx/n/10.95 RF-DETR\T2A/cmr/m/n/10.95 )
  []
 
-<images/fig4_multiscale_pyramid.pdf, id=606, 986.08403pt x 494.648pt>
+<images/fig4_multiscale_pyramid.pdf, id=613, 986.08403pt x 494.648pt>
 File: images/fig4_multiscale_pyramid.pdf Graphic file (type pdf)
 <use images/fig4_multiscale_pyramid.pdf>
 Package pdftex.def Info: images/fig4_multiscale_pyramid.pdf  used on input line
- 457.
+ 470.
 (pdftex.def)             Requested size: 483.69687pt x 242.63626pt.
-
-LaTeX Warning: `!h' float specifier changed to `!ht'.
-
-[15] [16
+[16
 pdfTeX warning (ext4): destination with the same identifier (name{figure.5}) ha
 s been already used, duplicate ignored
 <argument> ...shipout:D \box_use:N \l_shipout_box 
                                                   \__shipout_drop_firstpage_...
-l.488         \item \textbf
-                           {Р”РІРѕРµС‚Р°РїРЅР° СЃС…РµРјР° (Two-Stage Deforma...
- <./images/fig4_multiscale_pyramid.pdf>]
-Overfull \hbox (37.79736pt too wide) detected at line 514
+l.478     \item \textbf
+                       {РџРѕС‡Р°С‚РєРѕРІС– РѕРїРѕСЂРЅС– РєРѕРѕСЂРґРёРЅР°С‚Рё...
+ <./images/fig4_multiscale_pyramid.pdf>] [17]
+Overfull \hbox (37.79736pt too wide) detected at line 527
 \OT1/cmr/bx/n/10.95 O[] [] [][] [] [][] [] O[] \OMS/cmsy/m/n/10.95 2 \U/msb/m/n
 /10.95 R[]
  []
 
 
-Overfull \hbox (21.7487pt too wide) detected at line 529
+Overfull \hbox (21.7487pt too wide) detected at line 542
 \OT1/cmr/bx/n/10.95 Q[] \OT1/cmr/m/n/10.95 = [][] + \OT1/cmr/bx/n/10.95 P[][]W[
 ]\OML/cmm/m/it/10.95 ;  \OT1/cmr/bx/n/10.95 K[] \OT1/cmr/m/n/10.95 = [][] + \OT
 1/cmr/bx/n/10.95 P[][]W[]\OML/cmm/m/it/10.95 ;  \OT1/cmr/bx/n/10.95 V[] \OT1/cm
@@ -972,8 +969,8 @@ r/m/n/10.95 = []\OT1/cmr/bx/n/10.95 W[] \OMS/cmsy/m/n/10.95 2 \U/msb/m/n/10.95
 R[]
  []
 
-[17]
-Overfull \hbox (56.16083pt too wide) detected at line 532
+
+Overfull \hbox (56.16083pt too wide) detected at line 545
 \OT1/cmr/bx/n/10.95 A[] \OT1/cmr/m/n/10.95 = [][]  [] \OMS/cmsy/m/n/10.95 2 \U/
 msb/m/n/10.95 R[]\OML/cmm/m/it/10.95 ;  [][] \OT1/cmr/m/n/10.95 = \OT1/cmr/bx/n
 /10.95 O[] \OT1/cmr/m/n/10.95 + [][][]\OT1/cmr/bx/n/10.95 Q[]\OML/cmm/m/it/10.9
@@ -981,39 +978,39 @@ msb/m/n/10.95 R[]\OML/cmm/m/it/10.95 ;  [][] \OT1/cmr/m/n/10.95 = \OT1/cmr/bx/n
 /cmsy/m/n/10.95 2 \U/msb/m/n/10.95 R[]
  []
 
-[18]
-Overfull \hbox (9.22874pt too wide) in paragraph at lines 584--585
+[18] [19]
+Overfull \hbox (9.22874pt too wide) in paragraph at lines 597--598
 []\T2A/cmr/bx/n/10.95 Апаратна ре-а-лi-за-цiя та ру-шiЁ: \T2A/cmr/m/n/10.95 На-
 длег-кi фi-наль-нi ма-три-чнi мно-же-н-ня (\T2A/cmtt/m/n/10.95 GEMM \T2A/cmr/m/
 n/10.95 роз-мi-рiв $\OT1/cmr/m/n/10.95 (\OML/cmm/m/it/10.95 M; D\OT1/cmr/m/n/10
 .95 ) \OMS/cmsy/m/n/10.95 ^^B
  []
 
-[19]
-<images/fig2_detr_bipartite_matching.pdf, id=850, 939.51pt x 375.804pt>
+[20]
+<images/fig2_detr_bipartite_matching.pdf, id=854, 939.51pt x 375.804pt>
 File: images/fig2_detr_bipartite_matching.pdf Graphic file (type pdf)
 <use images/fig2_detr_bipartite_matching.pdf>
 Package pdftex.def Info: images/fig2_detr_bipartite_matching.pdf  used on input
- line 605.
+ line 618.
 (pdftex.def)             Requested size: 483.69687pt x 193.47528pt.
-LaTeX Font Info:    Trying to load font information for U+euf on input line 617
+LaTeX Font Info:    Trying to load font information for U+euf on input line 630
 .
  (C:\Program Files\MiKTeX\tex/latex/amsfonts\ueuf.fd
 File: ueuf.fd 2013/01/14 v3.01 Euler Fraktur
 )
-Overfull \hbox (12.33658pt too wide) in paragraph at lines 621--621
+Overfull \hbox (12.33658pt too wide) in paragraph at lines 634--634
 []\T2A/cmr/bx/n/12 Етап 7. Бi-пар-ти-тне зi-став-ле-н-ня пе-ред-ба-чень iз роз-
 мi-ткою (Hungari-an Matchi-
  []
 
-[20
+[21
 pdfTeX warning (ext4): destination with the same identifier (name{figure.6}) ha
 s been already used, duplicate ignored
 <argument> ...shipout:D \box_use:N \l_shipout_box 
                                                   \__shipout_drop_firstpage_...
-l.623 \begin{notebox}
+l.636 \begin{notebox}
                       <./images/fig2_detr_bipartite_matching.pdf>]
-Overfull \hbox (20.50632pt too wide) detected at line 630
+Overfull \hbox (20.50632pt too wide) detected at line 643
 \OT1/cmr/m/n/10.95 ([]\OML/cmm/m/it/10.95 ; []\OT1/cmr/m/n/10.95 )\OML/cmm/m/it
 /10.95 ;  \OT1/cmr/m/n/10.95 (\OT1/cmr/bx/n/10.95 B[]\OML/cmm/m/it/10.95 ; \OT1
 /cmr/bx/n/10.95 c[]\OT1/cmr/m/n/10.95 ) [] \OT1/cmr/bx/n/10.95 C[] \OMS/cmsy/m/
@@ -1024,7 +1021,7 @@ sy/m/n/10.95 g[]\OT1/cmr/m/n/10.95 )
  []
 
 
-Overfull \hbox (13.53642pt too wide) in paragraph at lines 637--638
+Overfull \hbox (13.53642pt too wide) in paragraph at lines 650--651
 []\T2A/cmr/m/n/10.95 Еталонна роз-мi-тка ка-дру (без до-пов-не-н-ня): $\OT1/cmr
 /bx/n/10.95 B[] \OMS/cmsy/m/n/10.95 2 \OT1/cmr/m/n/10.95 [0\OML/cmm/m/it/10.95 
 ; \OT1/cmr/m/n/10.95 1][]$ \T2A/cmr/m/n/10.95 та ве-ктор кла-сiв $\OT1/cmr/bx/n
@@ -1032,20 +1029,20 @@ Overfull \hbox (13.53642pt too wide) in paragraph at lines 637--638
 ; N[]\OMS/cmsy/m/n/10.95 g[]$\T2A/cmr/m/n/10.95 . 
  []
 
-[21]
+[22]
 
 Package hyperref Warning: Token not allowed in a PDF string (Unicode):
-(hyperref)                removing `math shift' on input line 666.
-
-
-Package hyperref Warning: Token not allowed in a PDF string (Unicode):
-(hyperref)                removing `subscript' on input line 666.
+(hyperref)                removing `math shift' on input line 679.
 
 
 Package hyperref Warning: Token not allowed in a PDF string (Unicode):
-(hyperref)                removing `math shift' on input line 666.
+(hyperref)                removing `subscript' on input line 679.
 
-[22] [23] (vit_detr_math_model_4.aux)
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 679.
+
+[23] [24] (vit_detr_math_model_4.aux)
  ***********
 LaTeX2e <2025-11-01>
 L3 programming layer <2026-03-20>
@@ -1054,8 +1051,8 @@ Package rerunfilecheck Info: File `vit_detr_math_model_4.out' has not changed.
 (rerunfilecheck)             Checksum: 0B4F31247251841EEF6A926F25ADBFD8;11193.
  ) 
 Here is how much of TeX's memory you used:
- 14734 strings out of 467690
- 227953 string characters out of 5425030
+ 14735 strings out of 467690
+ 227960 string characters out of 5425030
  677568 words of memory out of 5000000
  43454 multiletter control sequences out of 15000+600000
  667673 words of font info for 136 fonts, out of 8000000 for 9000
@@ -1063,9 +1060,9 @@ Here is how much of TeX's memory you used:
  75i,17n,79p,2108b,754s stack positions out of 10000i,1000n,20000p,200000b,200000s
  <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\lati0
 600.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dpi600\
-labx0600.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dp
-i600\lati0800.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t
-2a/dpi600\lait1095.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh
+lati0800.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t2a/dp
+i600\lait1095.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh/lh-t
+2a/dpi600\labx0600.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfour/lh
 /lh-t2a/dpi600\larm0600.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk/ljfo
 ur/lh/lh-t2a/dpi600\larm0700.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fonts/pk
 /ljfour/lh/lh-t2a/dpi600\labx0700.pk> <C:\Users\stefan\AppData\Local\MiKTeX\fon
@@ -1107,9 +1104,9 @@ rogram Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmsy8.pfb><C:/Program Files/
 MiKTeX/fonts/type1/public/amsfonts/cm/cmsy9.pfb><C:/Program Files/MiKTeX/fonts/
 type1/public/amsfonts/euler/eufm10.pfb><C:/Program Files/MiKTeX/fonts/type1/pub
 lic/amsfonts/symbols/msbm10.pfb>
-Output written on vit_detr_math_model_4.pdf (23 pages, 1121386 bytes).
+Output written on vit_detr_math_model_4.pdf (24 pages, 1130002 bytes).
 PDF statistics:
- 2217 PDF objects out of 2487 (max. 8388607)
- 92 named destinations out of 1000 (max. 500000)
+ 2229 PDF objects out of 2487 (max. 8388607)
+ 93 named destinations out of 1000 (max. 500000)
  212 words of extra memory for PDF output out of 10000 (max. 10000000)
 
