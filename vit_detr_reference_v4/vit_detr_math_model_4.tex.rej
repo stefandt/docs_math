@@ -1,34 +1,11 @@
 --- vit_detr_math_model_4.tex
 +++ vit_detr_math_model_4.tex
-@@ -572,7 +573,7 @@
-     \item \textbf{Вхід:}
+@@ -284,7 +284,7 @@
      \begin{itemize}
-         \item Матриці передбачень моделі з виходу Етапу 6: координати рамок $\hat{\mathbf{B}} \in [0, 1]^{M \times 4}$ та розподіли класів $\hat{\mathbf{P}} \in [0, 1]^{M \times (N_{\text{cls}} + 1)}$ (або матриця ймовірностей цільових класів $\hat{\mathbf{P}} \in [0, 1]^{M \times N_{\text{cls}}}$ при використанні сигмоїди та Focal Loss).
--        \item Еталонна розмітка кадру: $\mathbf{B}_{\text{gt}} \in [0, 1]^{G \times 4}$ та вектор класів $\mathbf{c}_{\text{gt}} \in \{1, \dots, N_{\text{cls}}\}^G$.
-+        \item Еталонна розмітка кадру (без доповнення): $\mathbf{B}_{\text{gt}} \in [0, 1]^{G \times 4}$ та вектор класів $\mathbf{c}_{\text{gt}} \in \{1, \dots, N_{\text{cls}}\}^G$.
+         \item Матриця лінійної проєкції $\mathbf{E} \in \mathbb{R}^{(P^2 C_{\text{ch}}) \times D}$ та вектор зміщення $\mathbf{b}_{\text{bias}} \in \mathbb{R}^{1 \times D}$. Кожен стовпець $\mathbf{E}_{:, j}$ працює як лінійний візуальний фільтр розміру $P \times P \times C_{\text{ch}}$.
+         \item Службовий токен глобальної агрегації $\mathbf{x}_{\text{cls}} \in \mathbb{R}^{1 \times D}$, не прив'язаний до жодного квадрата.
+-        \item Таблиця 2D позиційного кодування $\mathbf{E}_{\text{pos}} \in \mathbb{R}^{(N + 1) \times D}$, адаптована до поточної сітки $\frac{H}{P} \times \frac{W}{P}$.
++        \item Таблиця 2D позиційного кодування $\mathbf{E}_{\text{pos}} \in \mathbb{R}^{(N + 1) \times D}$, адаптована до поточної сітки $n_H \times n_W = \frac{H}{P} \times \frac{W}{P}$. Серед усіх навчених параметрів енкодера ($\mathbf{E}, \mathbf{b}_{\text{bias}}, \mathbf{x}_{\text{cls}}$ та ваг усіх $L$ блоків) базова матриця $\mathbf{E}_{\text{pos}}^{(0)} \in \mathbb{R}^{(N_0 + 1) \times D}$ є \textbf{єдиним тензором параметрів, форма якого залежить від кількості токенів $N_0$} (базової сітки навчання $n_{H,0} \times n_{W,0}$). Під час попереднього навчання її просторові рядки самоорганізуються в гладке 2D-векторне поле $\bm{\psi}(u, v) \in \mathbb{R}^D$ над нормованими координатами кадру $(u, v) \in [0, 1]^2$, що дає змогу за зміни роздільності $(H, W)$ отримати $\mathbf{E}_{\text{pos}}$ одноразовою 2D-бікубічною інтерполяцією всередині $[0, 1]^2$ (без екстраполяції за межі кадру).
      \end{itemize}
- 
-     \item \textbf{Шар обробки (математика та сенс):}
-@@ -621,19 +622,19 @@
-     \item \textbf{Вхід:}
-     \begin{itemize}
-         \item Тензори передбачень $\hat{\mathbf{B}} \in [0, 1]^{M \times 4}$ та логіти/ймовірності класів $\hat{\mathbf{P}}$, утримані в обчислювальному графі \texttt{autograd}.
--        \item Еталонна розмітка $\mathbf{B}_{\text{gt}} \in [0, 1]^{G \times 4}$, класи $\mathbf{c}_{\text{gt}}$ та перестановка $\hat{\pi}$.
-+        \item Еталонна розмітка без доповнення $\mathbf{B}_{\text{gt}} \in [0, 1]^{G \times 4}$, $\mathbf{c}_{\text{gt}} \in \{1, \dots, N_{\text{cls}}\}^G$ (або доповнений вектор $\tilde{\mathbf{c}}_{\text{gt}} \in \{1, \dots, N_{\text{cls}}, \varnothing\}^M$ для softmax-постановки) та перестановка $\hat{\pi}$.
-     \end{itemize}
- 
-     \item \textbf{Шар обробки (математика та сенс):}
-     \begin{enumerate}
--        \item \emph{Класифікаційна втрата (Focal Loss для всіх $M$ слотів):} формується бінарна цільова матриця $\mathbf{T} \in \{0, 1\}^{M \times N_{\text{cls}}}$, у якій $T_{\hat{\pi}(j), c_j} = 1$ для позитивних пар $j \in \{1, \dots, G\}$, а всі інші елементи (включно з усіма рядками негативних слотів $i \in \mathcal{I}_{\text{neg}}$) дорівнюють $0$. Для ймовірності $\hat{P}_{i, c}$ визначаються впевненість у правильному стані $p_t$ та балансуючий коефіцієнт $\alpha_t$:
-+        \item \emph{Класифікаційна втрата (Focal Loss для всіх $M$ слотів):} із недоповненого вектора $\mathbf{c}_{\text{gt}}$ та перестановки $\hat{\pi}$ формується доповнена бінарна цільова матриця $\mathbf{T} \in \{0, 1\}^{M \times N_{\text{cls}}}$, у якій $T_{\hat{\pi}(j), c_j} = 1$ для позитивних пар $j \in \{1, \dots, G\}$, а всі інші елементи (включно з усіма рядками негативних слотів $i \in \mathcal{I}_{\text{neg}}$) дорівнюють $0$. Для ймовірності $\hat{P}_{i, c}$ визначаються впевненість у правильному стані $p_t$ та балансуючий коефіцієнт $\alpha_t$:
-         \[
-         p_t(i, c) = \begin{cases} \hat{P}_{i, c}, & T_{i, c} = 1 \\ 1 - \hat{P}_{i, c}, & T_{i, c} = 0 \end{cases}, \qquad \alpha_t(i, c) = \begin{cases} \alpha, & T_{i, c} = 1 \\ 1 - \alpha, & T_{i, c} = 0 \end{cases}
-         \]
-         \[
-         \mathcal{L}_{\text{Focal}} = -\frac{1}{\max(G, 1)} \sum_{i=1}^{M} \sum_{c=1}^{N_{\text{cls}}} \alpha_t(i, c)\,\big(1 - p_t(i, c)\big)^{\gamma_{\text{foc}}} \log\big(p_t(i, c)\big)
-         \]
--        де параметр фокусування $\gamma_{\text{foc}}$ (стандартно $\gamma_{\text{foc}} = 2$) обнуляє внесок впевнено розпізнаних порожніх слотів ($p_t \to 1 \implies (1 - p_t)^2 \to 0$), а $\alpha \approx 0.25$ вирівнює баланс класів. \emph{(У базовому DETR замість Focal Loss застосовується зважена крос-ентропія $-\sum_{i=1}^M \log \hat{P}_{i, c_{\hat{\pi}^{-1}(i)}}$ з понижувальним множником $0.1$ для фонового класу $\varnothing$).}
-+        де параметр фокусування $\gamma_{\text{foc}}$ (стандартно $\gamma_{\text{foc}} = 2$) обнуляє внесок впевнено розпізнаних порожніх слотів ($p_t \to 1 \implies (1 - p_t)^2 \to 0$), а $\alpha \approx 0.25$ вирівнює баланс класів. \emph{(У базовому DETR замість Focal Loss використовується доповнений вектор $\tilde{\mathbf{c}}_{\text{gt}} \in \{1, \dots, N_{\text{cls}}, \varnothing\}^M$ та зважена крос-ентропія $-\sum_{i=1}^M \log \hat{P}_{i, \tilde{c}_{\text{gt}, \hat{\pi}^{-1}(i)}}$ із понижувальним множником $0.1$ для фонового класу $\varnothing$).}
- 
-         \item \emph{Координатна $L_1$-втрата (лише для $G$ позитивних пар):}
-         \[
+     \[
+     \mathbf{Z}^{(0)} = \begin{bmatrix} \mathbf{x}_{\text{cls}} \\ \mathbf{X}_{\text{raw}}\mathbf{E} + \mathbf{1}_N \mathbf{b}_{\text{bias}} \end{bmatrix} + \mathbf{E}_{\text{pos}}
