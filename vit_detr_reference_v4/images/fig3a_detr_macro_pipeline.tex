@@ -1,0 +1,148 @@
+\documentclass[tikz,border=6pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,bm}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds}
+
+% Палітра кольорів (відповідає fig3a_detr_macro_pipeline.pdf)
+\definecolor{outerbg}{RGB}{250,252,255}
+\definecolor{outerborder}{RGB}{203,213,225}
+
+\definecolor{vitbg}{RGB}{219,234,254}
+\definecolor{vitborder}{RGB}{30,64,175}
+\definecolor{vittitle}{RGB}{30,58,138}
+\definecolor{vittext}{RGB}{29,78,216}
+
+\definecolor{membg}{RGB}{239,246,255}
+\definecolor{memborder}{RGB}{37,99,235}
+
+\definecolor{altbg}{RGB}{248,250,252}
+\definecolor{altborder}{RGB}{148,163,184}
+\definecolor{alttext}{RGB}{71,85,105}
+
+\definecolor{posbg}{RGB}{236,253,245}
+\definecolor{posborder}{RGB}{5,150,105}
+\definecolor{postitle}{RGB}{6,78,59}
+\definecolor{postext}{RGB}{6,95,70}
+
+\definecolor{qrybg}{RGB}{254,243,199}
+\definecolor{qryborder}{RGB}{217,119,6}
+\definecolor{qrytitle}{RGB}{120,53,15}
+\definecolor{qrytext}{RGB}{146,64,14}
+
+\definecolor{decbg}{RGB}{238,242,255}
+\definecolor{decborder}{RGB}{79,70,229}
+\definecolor{dectitle}{RGB}{30,27,75}
+\definecolor{dectext}{RGB}{55,48,163}
+
+\definecolor{boxbg}{RGB}{245,243,255}
+\definecolor{boxborder}{RGB}{109,40,217}
+\definecolor{boxtitle}{RGB}{76,29,149}
+\definecolor{boxtext}{RGB}{91,33,182}
+
+\definecolor{clsbg}{RGB}{252,231,243}
+\definecolor{clsborder}{RGB}{190,24,93}
+\definecolor{clstitle}{RGB}{131,24,67}
+\definecolor{clstext}{RGB}{157,23,77}
+
+\definecolor{ink}{RGB}{30,41,59}
+\definecolor{arrowgray}{RGB}{51,65,85}
+
+\begin{document}
+\begin{tikzpicture}[
+    font=\sffamily,
+    >=Stealth,
+    mainarrow/.style={->, line width=1.15pt, draw=arrowgray},
+    posarrow/.style={->, line width=1.1pt, draw=posborder},
+    qryarrow/.style={->, line width=1.1pt, draw=qryborder},
+    altarrow/.style={->, line width=0.95pt, densely dotted, draw=altborder},
+    nodebox/.style={rectangle, rounded corners=6pt, line width=1.15pt, align=center, inner sep=6pt}
+]
+
+% Заголовок діаграми
+\node[font=\sffamily\normalsize\bfseries, text=ink] (title) at (6.8, 16.6)
+    {A. Macro Pipeline (Stages 4--6)};
+
+% Правий основний стовпець
+\node[nodebox, draw=vitborder, fill=vitbg, minimum width=7.3cm, minimum height=1.8cm]
+    (vit) at (9.0, 15.1)
+    {{\small\bfseries\color{vittitle} ViT Backbone Output $\tilde{\mathbf{Z}}^{(L)}$}\\[4pt]
+     {\footnotesize\color{vittext} $\mathrm{LN}_{\mathrm{final}}(\mathbf{Z}^{(L)}) \in \mathbb{R}^{(N+1)\times D}$}};
+
+\node[nodebox, draw=memborder, fill=membg, minimum width=7.3cm, minimum height=1.8cm]
+    (mem) at (9.0, 11.85)
+    {{\small\bfseries\color{vittitle} Spatial Memory $\mathbf{F}$}\\[4pt]
+     {\footnotesize\color{vittext} $\mathbf{F} = \mathbf{S}_{\mathrm{spatial}}\tilde{\mathbf{Z}}^{(L)} \in \mathbb{R}^{N\times D}$}};
+
+\node[nodebox, draw=decborder, fill=decbg, minimum width=7.3cm, minimum height=2.35cm]
+    (dec) at (9.0, 7.45)
+    {{\small\bfseries\color{dectitle} Transformer Decoder ($\times L_{\mathrm{dec}}$)}\\[4pt]
+     {\footnotesize\color{dectext} Self-Attn ($M\times M$) + Cross-Attn ($M\times N$)}\\[3pt]
+     {\footnotesize\color{dectext} Slot state: $\mathbf{O}^{(r)} \in \mathbb{R}^{M\times D}$}};
+
+% Лівий стовпець допоміжних входів
+\node[nodebox, draw=altborder, fill=altbg, line width=0.95pt,
+      dash pattern=on 1.5pt off 2pt, minimum width=4.0cm, minimum height=1.55cm]
+    (alt) at (2.65, 11.85)
+    {{\footnotesize\bfseries\color{ink} RF-DETR / CNN alt.}\\[3pt]
+     {\scriptsize\color{alttext} Multi-scale proj. / Enc.}};
+
+\node[nodebox, draw=posborder, fill=posbg, line width=1.1pt,
+      minimum width=4.0cm, minimum height=1.5cm]
+    (pos) at (2.65, 9.75)
+    {{\footnotesize\bfseries\color{postitle} 2D Pos. Enc. $\mathbf{P}_{\mathrm{2D}}$}\\[3pt]
+     {\scriptsize\color{postext} $\in \mathbb{R}^{N\times D}$ (to $\mathbf{K}_{\mathrm{cross}}$)}};
+
+\node[nodebox, draw=qryborder, fill=qrybg, line width=1.1pt,
+      minimum width=4.0cm, minimum height=1.75cm]
+    (qry) at (2.65, 7.45)
+    {{\footnotesize\bfseries\color{qrytitle} Object Queries}\\[2pt]
+     {\scriptsize\color{qrytext} $\mathbf{P}_{\mathrm{query}} \in \mathbb{R}^{M\times D}$}\\[2pt]
+     {\scriptsize\color{qrytext} $\mathbf{O}^{(0)} = \mathbf{0}_{M\times D}$}};
+
+% Нижні голови передбачення (Box Head та Class Head)
+\node[nodebox, draw=boxborder, fill=boxbg, minimum width=5.75cm, minimum height=2.25cm]
+    (boxhead) at (3.6, 3.3)
+    {{\small\bfseries\color{boxtitle} Box Head (3-Layer MLP)}\\[4pt]
+     {\footnotesize\color{boxtext} $\hat{\mathbf{B}} = \sigma(\mathrm{MLP}_{\mathrm{box}}) \in [0, 1]^{M\times 4}$}\\[3pt]
+     {\scriptsize\color{alttext} Loss: $L_1 + \mathrm{GIoU}$}};
+
+\node[nodebox, draw=clsborder, fill=clsbg, minimum width=5.75cm, minimum height=2.25cm]
+    (clshead) at (10.0, 3.3)
+    {{\small\bfseries\color{clstitle} Class Head (Linear + $\sigma$)}\\[4pt]
+     {\footnotesize\color{clstext} $\hat{\mathbf{P}} = \sigma(\mathbf{O}\mathbf{W}_{\mathrm{cls}} + \mathbf{b}) \in [0, 1]^{M\times N_{\mathrm{cls}}}$}\\[3pt]
+     {\scriptsize\color{alttext} Loss: Binary Focal Loss (no $\varnothing$)}};
+
+% Стрілки та підписи потоків
+\draw[mainarrow] (vit.south) -- (mem.north)
+    node[midway, right=4pt, font=\sffamily\scriptsize, text=ink] {Slice $[1 : N]$ (drop [CLS])};
+
+\draw[altarrow] (alt.east) -- (mem.west);
+
+\draw[mainarrow] (mem.south) -- (dec.north)
+    node[midway, right=4pt, font=\sffamily\scriptsize, text=ink] {K, V memory};
+
+\draw[posarrow] (pos.east) -- (pos.east -| dec.north);
+
+\draw[qryarrow] (qry.east) -- (dec.west);
+
+% Розгалуження виходу декодера O^(L_dec) на дві голови
+\coordinate (split) at (9.0, 5.15);
+\draw[line width=1.15pt, draw=arrowgray] (dec.south) -- (split)
+    node[midway, right=4pt, font=\sffamily\scriptsize, text=ink] {$\mathbf{O}^{(L_{\mathrm{dec}})} \in \mathbb{R}^{M\times D}$};
+\draw[line width=1.15pt, draw=arrowgray] (boxhead.north |- split) -- (clshead.north |- split);
+\draw[mainarrow] (boxhead.north |- split) -- (boxhead.north);
+\draw[mainarrow] (clshead.north |- split) -- (clshead.north);
+
+% Нижній підсумковий рядок
+\node[font=\sffamily\scriptsize, text=alttext] (caption) at (6.8, 1.55)
+    {Parallel set prediction: $M$ unordered slots $\to$ Hungarian matching (Stage 7)};
+
+% Зовнішня пунктирна рамка контейнера
+\begin{pgfonlayer}{background}
+\node[rectangle, rounded corners=10pt, draw=outerborder, fill=outerbg,
+      line width=1pt, dash pattern=on 4pt off 2pt,
+      fit=(title)(vit)(alt)(boxhead)(clshead)(caption), inner sep=10pt] (container) {};
+\end{pgfonlayer}
+
+\end{tikzpicture}
+\end{document}

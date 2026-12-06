@@ -1,0 +1,154 @@
+\documentclass[tikz,border=6pt]{standalone}
+\usepackage[T2A]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[ukrainian]{babel}
+\usepackage{amsmath,amssymb,bm}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds}
+
+\definecolor{encbg}{RGB}{245,247,250}
+\definecolor{encborder}{RGB}{138,153,173}
+\definecolor{bluebg}{RGB}{248,250,253}
+\definecolor{blueborder}{RGB}{59,115,185}
+\definecolor{bluedark}{RGB}{25,75,140}
+\definecolor{bluefill}{RGB}{237,243,251}
+\definecolor{tealbg}{RGB}{245,251,251}
+\definecolor{tealborder}{RGB}{27,107,104}
+\definecolor{tealfill}{RGB}{234,246,245}
+
+\begin{document}
+	\begin{tikzpicture}[
+		font=\sffamily\small,
+		>=Stealth,
+		line/.style={->, thick, draw=black!75},
+		bline/.style={->, thick, draw=blueborder},
+		tline/.style={->, thick, draw=tealborder},
+		box/.style={rectangle, rounded corners=4pt, draw=blueborder, fill=white, thick, align=center, inner sep=5pt},
+		tbox/.style={rectangle, rounded corners=4pt, draw=tealborder, fill=white, thick, align=center, inner sep=5pt},
+		tboxfill/.style={rectangle, rounded corners=4pt, draw=tealborder, fill=tealfill, thick, align=center, inner sep=5pt},
+		bboxfill/.style={rectangle, rounded corners=4pt, draw=bluedark, fill=bluefill, thick, align=center, inner sep=5pt}
+		]
+		
+		% Заголовок
+		\node[align=center, font=\sffamily\large\bfseries] (title) at (11.8, 11.1)
+		{Етап 4: Адаптація виходу неієрархічного ViT / DINOv2 для декодера детектора};
+		\node[align=center, font=\sffamily\footnotesize, text=black!75] (subtitle) at (11.8, 10.55)
+		{Порівняння одномасштабної пам'яті класичного DETR (Гілка 4.1) та багатомасштабної піраміди для деформовного декодера (Гілка 4.2)};
+		
+		% Лівий стовпець: Енкодер
+		\node[align=center, font=\sffamily\bfseries, text=bluedark] (enc_hdr) at (2.3, 9.45)
+		{Неієрархічний енкодер\\ViT / DINOv2 ($L$ блоків)};
+		\node[align=center, font=\sffamily\footnotesize, text=black!75] (enc_sub) at (2.3, 8.8)
+		{Сітка незмінна: $n_H \times n_W$};
+		
+		\node[box, minimum width=3.9cm, minimum height=1.1cm] (b1) at (2.3, 7.6)
+		{\textbf{Блок $l_1$ (ранній)}\\$\mathbf{Z}^{(l_1)} \in \mathbb{R}^{(N+1)\times D}$};
+		\node[box, minimum width=3.9cm, minimum height=1.1cm] (b2) at (2.3, 5.9)
+		{\textbf{Блок $l_2$ (середній)}\\$\mathbf{Z}^{(l_2)} \in \mathbb{R}^{(N+1)\times D}$};
+		\node[box, dashed, draw=encborder, fill=encbg, minimum width=3.9cm, minimum height=0.85cm, font=\sffamily\footnotesize] (bmid) at (2.3, 4.55)
+		{проміжні шари\\однакова сітка $N = n_H n_W$};
+		\node[box, minimum width=3.9cm, minimum height=1.1cm] (b3) at (2.3, 3.2)
+		{\textbf{Блок $l_3$ (глибокий)}\\$\mathbf{Z}^{(l_3)} \in \mathbb{R}^{(N+1)\times D}$};
+		\node[box, minimum width=3.9cm, minimum height=1.1cm] (bL) at (2.3, 1.5)
+		{\textbf{Фінальний блок $L$}\\$\mathbf{Z}^{(L)} \in \mathbb{R}^{(N+1)\times D}$};
+		
+		\draw[bline] (b1) -- (b2);
+		\draw[bline] (b2) -- (bmid);
+		\draw[bline] (bmid) -- (b3);
+		\draw[bline] (b3) -- (bL);
+		
+		\begin{pgfonlayer}{background}
+			\node[rectangle, rounded corners=8pt, draw=encborder, fill=encbg, thick,
+			fit=(enc_hdr)(enc_sub)(b1)(bL), inner sep=8pt] (enc_panel) {};
+		\end{pgfonlayer}
+		
+		% Верхня панель: Гілка 4.1
+		\node[anchor=west, font=\sffamily\bfseries, text=bluedark] (h41) at (5.35, 9.6)
+		{Гілка 4.1. Класичний одномасштабний DETR (тільки останній шар $\mathbf{Z}^{(L)}$)};
+		
+		\node[box, minimum width=4.0cm, minimum height=1.25cm] (s41_ln) at (7.4, 8.35)
+		{$\text{LN}_{\text{final}} + \mathbf{S}_{\text{spatial}}$\\{\footnotesize відкидаємо \texttt{[CLS]} та регістри}};
+		\node[bboxfill, minimum width=4.5cm, minimum height=1.25cm] (s41_f) at (12.8, 8.35)
+		{\textbf{Одна карта пам'яті $\mathbf{F}$}\\$\mathbf{F} \in \mathbb{R}^{N \times D}$ ($n_H \times n_W$)};
+		\node[box, draw=bluedark, minimum width=6.2cm, minimum height=1.25cm] (s41_p) at (19.1, 8.35)
+		{$+$ \textbf{2D-позиції} $\mathbf{P}_{\text{2D}} \in \mathbb{R}^{N \times D}$ (синусоїди)\\{\footnotesize щільна увага $M \times N$; $\mathbf{K} = (\mathbf{F} + \mathbf{P}_{\text{2D}})\mathbf{W}_K$}};
+		
+		\draw[bline] (s41_ln) -- (s41_f);
+		\draw[bline] (s41_f) -- (s41_p);
+		% Маршрут від блоку L до Гілки 4.1
+		\draw[bline, rounded corners=4pt] (bL.east) -- ++(0.55,0) |- (s41_ln.west);
+		
+		\begin{pgfonlayer}{background}
+			\node[rectangle, rounded corners=8pt, draw=blueborder, fill=bluebg, thick,
+			fit=(h41)(s41_ln)(s41_p), inner sep=8pt] (panel41) {};
+		\end{pgfonlayer}
+		
+		% Нижня панель: Гілка 4.2
+		\node[anchor=west, font=\sffamily\bfseries, text=tealborder] (h42) at (5.35, 6.7)
+		{Гілка 4.2. Збір піраміди ознак для деформовного декодера (Deformable DETR / LW-DETR / RF-DETR)};
+		
+		% Стовпець 1: 2D-сітки U^(1)..U^(4)
+		\node[tbox, minimum width=4.1cm, minimum height=0.92cm, font=\sffamily\footnotesize] (u1) at (7.4, 5.7)
+		{\textbf{2D-сітка $\mathbf{U}^{(1)}$} (шар $l_1$)\\$\text{LN}^{(1)} + \mathbf{S}_{\text{spatial}} \to n_H \times n_W \times D$};
+		\node[tbox, minimum width=4.1cm, minimum height=0.92cm, font=\sffamily\footnotesize] (u2) at (7.4, 4.45)
+		{\textbf{2D-сітка $\mathbf{U}^{(2)}$} (шар $l_2$)\\$\text{LN}^{(2)} + \mathbf{S}_{\text{spatial}} \to n_H \times n_W \times D$};
+		\node[tbox, minimum width=4.1cm, minimum height=0.92cm, font=\sffamily\footnotesize] (u3) at (7.4, 3.2)
+		{\textbf{2D-сітка $\mathbf{U}^{(3)}$} (шар $l_3$)\\$\text{LN}^{(3)} + \mathbf{S}_{\text{spatial}} \to n_H \times n_W \times D$};
+		\node[tbox, minimum width=4.1cm, minimum height=0.92cm, font=\sffamily\footnotesize] (u4) at (7.4, 1.95)
+		{\textbf{2D-сітка $\mathbf{U}^{(4)}$} (шар $L$)\\$\text{LN}_{\text{final}} + \mathbf{S}_{\text{spatial}} \to n_H \times n_W \times D$};
+		
+		% Стрілки від усіх 4 блоків енкодера
+		\draw[tline, rounded corners=3pt] (b1.east) -- ++(0.35,0) |- (u1.west);
+		\draw[tline, rounded corners=3pt] (b2.east) -- ++(0.35,0) |- (u2.west);
+		\draw[tline, rounded corners=3pt] (b3.east) -- ++(0.35,0) |- (u3.west);
+		\draw[tline, rounded corners=3pt] (bL.east) -- ++(0.35,0) |- (u4.west);
+		
+		% Стовпець 2: Агрегація U_cat
+		\node[tboxfill, minimum width=2.9cm, minimum height=4.1cm, font=\sffamily\footnotesize] (ucat) at (11.75, 3.825)
+		{\textbf{Агрегація}\\[4pt]$\mathbf{U}_{\text{cat}} = \text{Concat}_{\text{ch}}$\\[4pt]$n_H \times n_W \times 4D$\\[4pt]{\scriptsize (схема LW-DETR /}\\{\scriptsize RF-DETR)}};
+		
+		\draw[tline] (u1.east) -- (u1.east -| ucat.west);
+		\draw[tline] (u2.east) -- (u2.east -| ucat.west);
+		\draw[tline] (u3.east) -- (u3.east -| ucat.west);
+		\draw[tline] (u4.east) -- (u4.east -| ucat.west);
+		
+		% Стовпець 3: Проєктори P_1, P_2, P_3
+		\node[tboxfill, minimum width=4.3cm, minimum height=1.1cm, font=\sffamily\footnotesize] (p1) at (16.35, 5.45)
+		{\textbf{Проєктор $\mathcal{P}_1$: апсемплінг $2\times$}\\DeConv / Bilinear + Conv $3\times3, 1\times1$};
+		\node[tboxfill, minimum width=4.3cm, minimum height=1.1cm, font=\sffamily\footnotesize] (p2) at (16.35, 3.825)
+		{\textbf{Проєктор $\mathcal{P}_2$: масштаб $1\times$}\\Conv $1\times1$ + Norm (базовий крок)};
+		\node[tboxfill, minimum width=4.3cm, minimum height=1.1cm, font=\sffamily\footnotesize] (p3) at (16.35, 2.2)
+		{\textbf{Проєктор $\mathcal{P}_3$: даунсемплінг $0{,}5\times$}\\Conv $3\times3$ (stride 2) + Conv $1\times1$};
+		
+		\draw[tline, rounded corners=3pt] (ucat.east |- p1.west) -- (p1.west);
+		\draw[tline] (ucat.east) -- (p2.west);
+		\draw[tline, rounded corners=3pt] (ucat.east |- p3.west) -- (p3.west);
+		
+		% Стовпець 4: Карти ознак F^(1), F^(2), F^(3)
+		\node[tbox, minimum width=3.5cm, minimum height=1.1cm, font=\sffamily\footnotesize] (f1) at (21.1, 5.45)
+		{$\mathbf{F}^{(1)} \in \mathbb{R}^{2n_H \times 2n_W \times D}$\\дрібні деталі (крок $P/2$)};
+		\node[tbox, minimum width=3.5cm, minimum height=1.1cm, font=\sffamily\footnotesize] (f2) at (21.1, 3.825)
+		{$\mathbf{F}^{(2)} \in \mathbb{R}^{n_H \times n_W \times D}$\\середній масштаб (крок $P$)};
+		\node[tbox, minimum width=3.5cm, minimum height=1.1cm, font=\sffamily\footnotesize] (f3) at (21.1, 2.2)
+		{$\mathbf{F}^{(3)} \in \mathbb{R}^{\frac{n_H}{2} \times \frac{n_W}{2} \times D}$\\великий контекст (крок $2P$)};
+		
+		\draw[tline] (p1) -- (f1);
+		\draw[tline] (p2) -- (f2);
+		\draw[tline] (p3) -- (f3);
+		
+		% Нижній підсумковий блок
+		\node[tbox, minimum width=17.4cm, minimum height=1.0cm, font=\sffamily\footnotesize] (dec_in) at (14.1, 0.45)
+		{\textbf{Вхід деформовного декодера (Етап 5.3):} піраміда $\{\mathbf{F}^{(s)}\}_{s=1}^{N_{\text{lvl}}} + \mathbf{e}_{\text{lvl}}^{(s)}$ та опорні координати $\hat{\mathbf{p}}^{(0)} \in (0,1)^{M \times 2}$ (або $\hat{\mathbf{b}}^{(0)}$)\\
+			Замість матриць $M \times N$ та таблиці $\mathbf{P}_{\text{2D}}$: білінійна вибірка у $N_{\text{pts}}$ точках $\phi_s(\hat{\mathbf{p}}_i) + \Delta\mathbf{p}_{i,m,s,k}$};
+		
+		% Стрілки від карт піраміди до входу декодера
+		\draw[tline, rounded corners=3pt] (f1.east) -- ++(0.3,0) |- (dec_in.east);
+		\draw[tline, rounded corners=3pt] (f2.east) -- ++(0.3,0);
+		\draw[tline, rounded corners=3pt] (f3.east) -- ++(0.3,0);
+		
+		\begin{pgfonlayer}{background}
+			\node[rectangle, rounded corners=8pt, draw=tealborder, fill=tealbg, thick,
+			fit=(h42)(u1)(u4)(f1)(f3)(dec_in), inner sep=8pt] (panel42) {};
+		\end{pgfonlayer}
+		
+	\end{tikzpicture}
+\end{document}

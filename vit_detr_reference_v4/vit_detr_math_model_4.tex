@@ -276,7 +276,7 @@
 		\centering
 		\includegraphics[width=\linewidth]{fig3b_detr_decoder_detail}
 	\end{minipage}
-	\caption{Архітектура детектора DETR (розділена на два вузли, подані поряд): \textbf{A} (ліворуч) --- макроконвеєр від нормованого виходу ViT $\tilde{\mathbf{Z}}^{(L)}$ через просторову пам'ять $\mathbf{F}$ до паралельних голів регресії $\hat{\mathbf{B}}$ та сигмоїдної класифікації $\hat{\mathbf{P}} \in [0, 1]^{M \times N_{\text{cls}}}$; \textbf{B} (праворуч) --- внутрішня Pre-Norm будова шару декодера ($\times L_{\text{dec}}$) із маршрутизацією навчених запитів $\mathbf{P}_{\text{query}}$ у $\mathbf{Q}_{\text{self}}, \mathbf{K}_{\text{self}}, \mathbf{Q}_{\text{cross}}$ та просторового кодування $\mathbf{P}_{\text{2D}}$ у $\mathbf{K}_{\text{cross}}$ (Етапи 4--6).}
+	\caption{Архітектура детектора DETR (розділена на два вузли, подані поряд): \textbf{A} (ліворуч) --- макроконвеєр від нормованого виходу ViT $\tilde{\mathbf{Z}}^{(L)}$ через просторову пам'ять $\mathbf{F}$ до паралельних голів регресії $\hat{\mathbf{B}}$ та сигмоїдної класифікації $\hat{\mathbf{P}} \in [0, 1]^{M \times N_{\text{cls}}}$; \textbf{B} (праворуч) --- внутрішня Post-Norm будова шару декодера (LayerNorm після кожного додавання залишку) ($\times L_{\text{dec}}$) із маршрутизацією навчених запитів $\mathbf{P}_{\text{query}}$ у $\mathbf{Q}_{\text{self}}, \mathbf{K}_{\text{self}}, \mathbf{Q}_{\text{cross}}$ та просторового кодування $\mathbf{P}_{\text{2D}}$ у $\mathbf{K}_{\text{cross}}$ (Етапи 4--6).}
 	\label{fig:detr_detail}
 \end{figure}
 
@@ -575,7 +575,14 @@
 
 \subsection{Етап 5. Декодер детектора --- слоти шукають об'єкти (Object Queries \& Attention)}\label{sec:stage5}
 
-\emph{(Виконується ітеративно $L_{\text{dec}}$ разів, $r \in \{0, 1, \dots, L_{\text{dec}}-1\}$; схему одного шару показано на рис.~\ref{fig:detr_detail}, праворуч.)}
+\emph{(Виконується ітеративно $L_{\text{dec}}$ разів, $r \in \{0, 1, \dots, L_{\text{dec}}-1\}$; схему одного шару та вихідних голів показано на рис.~\ref{fig:decoder_postnorm}, а також у загальному огляді на рис.~\ref{fig:detr_detail}, праворуч.)}
+
+\begin{figure}[h!]
+	\centering
+	\includegraphics[width=0.92\textwidth]{fig3b_detr_decoder_detail}
+	\caption{Внутрішня Post-Norm будова шару декодера ($\times L_{\text{dec}}$, нормалізація \texttt{LayerNorm} після кожного додавання залишку), спільний вихідний шар $\text{LN}_{\text{dec}}$ та вихідні голови передбачень (Етапи 5--6).}
+	\label{fig:decoder_postnorm}
+\end{figure}
 
 \subsubsection{Що має зробити декодер і що він віддає}
 
@@ -643,8 +650,8 @@ $204$ & собака & $0{,}88$ & $[300,\ 220,\ 455,\ 398]$ \\
 \textbf{Пам'ять} $\mathbf{F}$ & $N \times D$ & Карта зображення з Етапу 4 --- те, що слоти «читають» & Єдине джерело інформації про кадр. Належить енкодеру, який навчається разом із декодером \\
 \textbf{Ваги самоуваги} $\mathbf{W}^{\text{self}}_{Q,K,V}$, $\mathbf{W}^{\text{self}}_{O}$ & $D \times d_k$ на голову, $d_k = D/h$; $D \times D$ для $\mathbf{W}_O$ & Питання слота до сусідів: «хто вже зайняв цей об'єкт?» & Слоти домовляються між собою й не дублюють один одного --- це замінює NMS. \emph{Навчаються}, окремі на кожному шарі та голові \\
 \textbf{Ваги перехресної уваги} $\mathbf{W}^{\text{cross}}_{Q,K,V}$, $\mathbf{W}^{\text{cross}}_{O}$ & ті самі форми & $Q$: «що я шукаю», $K$: «що тут є і де», $V$: «що забрати» & Слот збирає з пам'яті ознаки саме свого об'єкта. \emph{Навчаються}, окремі на кожному шарі \\
-\textbf{Ваги FFN} $\mathbf{W}_1$, $\mathbf{W}_2$ & $D \times 4D$ та $4D \times D$ & «Обдумує» те, що слот зібрав, кожен слот окремо & Нелінійна обробка після обміну інформацією. \emph{Навчаються} \\
-\textbf{LayerNorm} $\bm{\gamma}, \bm{\beta}$ & $1 \times D$ кожен & Вирівнює масштаб значень слота & Стабільне навчання на глибині. \emph{Навчаються} \\
+\textbf{Ваги FFN} $\mathbf{W}_1$, $\mathbf{W}_2$ & $D \times D_{\text{ff}}$ та $D_{\text{ff}} \times D$ & «Обдумує» те, що слот зібрав, кожен слот окремо & Нелінійна обробка після обміну інформацією. \emph{Навчаються} \\
+\textbf{LayerNorm} $\bm{\gamma}, \bm{\beta}$ & $1 \times D$ кожен; $3$ пари на шар та $1$ спільна пара $\text{LN}_{\text{dec}}$ & Вирівнює масштаб значень слота після кожного підшару & Стабільне навчання на глибині. \emph{Навчаються} \\
 \textbf{Голови} (Етап 6) & $\mathbf{W}_{b1}, \mathbf{W}_{b2}, \mathbf{W}_{b3}$, $\mathbf{W}_{\text{cls}}$ & Перетворюють вектор слота на рамку й клас & Роблять вихід зрозумілим: координати та ймовірності. \emph{Навчаються} \\
 \bottomrule
 \end{tabular}
@@ -669,20 +676,20 @@ $204$ & собака & $0{,}88$ & $[300,\ 220,\ 455,\ 398]$ \\
 Шарів $L_{\text{dec}}$ & $6$ & $6$ & $3$ \\
 Слотів $M$ & $100$ & $300$ & $300$ \\
 Лише під час навчання & --- & --- & Group DETR: $13$ груп слотів зі спільними вагами \\
-Порядок нормалізації & Post-Norm & Post-Norm & Post-Norm (за відкритою реалізацією) \\
+Порядок нормалізації & Post-Norm & Post-Norm & Post-Norm \\
 \bottomrule
 \end{tabular}
 \caption{Три варіанти декодера. Значення для A і B --- з оригінальних статей DETR та Deformable DETR, для C --- зі статті LW-DETR та відкритої реалізації RF-DETR.}
 \end{table}
 
 \begin{notebox}
-\textbf{Порядок нормалізації.} У цьому документі, як в енкодері та на рис.~\ref{fig:detr_detail}, \texttt{LayerNorm} стоїть \emph{перед} підшаром (Pre-Norm). В оригінальному DETR та у відкритому коді RF-DETR він стоїть \emph{після} додавання залишку (Post-Norm):
+\textbf{Де стоїть нормалізація (Post-Norm).} У декодері кожен підшар закінчується однаково: результат підшару додається до його входу (залишок), і сума нормалізується. Так працюють усі три варіанти (оригінальний DETR, Deformable DETR, код RF-DETR). Позначення: $\mathbf{O}^{(r)} \in \mathbb{R}^{M \times D}$ --- стан слотів на вході шару $r$; $\mathbf{O'}^{(r)}$ та $\mathbf{O''}^{(r)}$ --- стан після першого та другого підшару (обидва $M \times D$, дійсні числа); $\text{MHSA}$, $\text{MHCA}$, $\text{MLP}$ --- результати підшарів тієї ж форми $M \times D$; $\text{LN}$ --- \texttt{LayerNorm} по осі $D$, тобто окремо для кожного слота, з навченими $\bm{\gamma}, \bm{\beta} \in \mathbb{R}^{1 \times D}$ (у кожного з трьох місць шару свої):
 \[
 \mathbf{O'}^{(r)} = \text{LN}\big(\mathbf{O}^{(r)} + \text{MHSA}_{\text{self}}(\cdot)\big), \quad
 \mathbf{O''}^{(r)} = \text{LN}\big(\mathbf{O'}^{(r)} + \text{MHCA}(\cdot)\big), \quad
 \mathbf{O}^{(r+1)} = \text{LN}\big(\mathbf{O''}^{(r)} + \text{MLP}(\mathbf{O''}^{(r)})\big).
 \]
-Усі три варіанти працюють в обох порядках. Pre-Norm лишає потік залишків ненормованим, тому перед головами потрібен фінальний $\text{LN}_{\text{dec}}$ (подібна нормалізація виходу декодера є і в коді RF-DETR). Щоб точно відтворити ваги RF-DETR, потрібен Post-Norm.
+Наслідок: вихід кожного шару вже нормований, тому наступний шар отримує числа стабільного масштабу, а до самоуваги й перехресної уваги слот приходить без додаткової нормалізації. Енкодер (ViT/DINOv2) влаштований навпаки --- Pre-Norm (нормалізація перед підшаром, залишок іде ненормованим). Це не суперечність: і енкодер, і декодер зроблено так, як у відповідних оригінальних моделях, а ваги, навчені з Post-Norm, не можна завантажити в Pre-Norm-шар. Окрім цього, на виході декодера стоїть ще один спільний шар $\text{LN}_{\text{dec}}$ (див. «Вихід» у варіанті~A).
 \end{notebox}
 
 \subsubsection{Варіант A (база): класичний DETR-декодер}\label{sec:dec_A}
@@ -698,9 +705,9 @@ $204$ & собака & $0{,}88$ & $[300,\ 220,\ 455,\ 398]$ \\
 \textbf{Ланцюжок операцій та об'єкт на виході:}
 \[
 \begin{aligned}
-\mathbf{O}^{(r)} &\xrightarrow{\ \text{Self-Attn}(\mathbf{Q},\mathbf{K}\text{ з }\mathbf{P}_{\text{query}}) + \text{Add}\ } \mathbf{O'}^{(r)}, \\
-\mathbf{O'}^{(r)} &\xrightarrow{\ \text{Cross-Attn}(\mathbf{Q}\text{ з }\mathbf{P}_{\text{query}},\ \mathbf{K}\text{ з }\mathbf{P}_{\text{2D}},\ \mathbf{V}=\mathbf{F}) + \text{Add}\ } \mathbf{O''}^{(r)}, \\
-\mathbf{O''}^{(r)} &\xrightarrow{\ \text{MLP} + \text{Add}\ } \mathbf{O}^{(r+1)} \in \mathbb{R}^{M \times D}.
+\mathbf{O}^{(r)} &\xrightarrow{\ \text{Self-Attn}(\mathbf{Q},\mathbf{K}\text{ з }\mathbf{P}_{\text{query}}) + \text{Add} + \text{LN}\ } \mathbf{O'}^{(r)}, \\
+\mathbf{O'}^{(r)} &\xrightarrow{\ \text{Cross-Attn}(\mathbf{Q}\text{ з }\mathbf{P}_{\text{query}},\ \mathbf{K}\text{ з }\mathbf{P}_{\text{2D}},\ \mathbf{V}=\mathbf{F}) + \text{Add} + \text{LN}\ } \mathbf{O''}^{(r)}, \\
+\mathbf{O''}^{(r)} &\xrightarrow{\ \text{MLP} + \text{Add} + \text{LN}\ } \mathbf{O}^{(r+1)} \in \mathbb{R}^{M \times D}.
 \end{aligned}
 \]
 На виході утворюється \textbf{матриця об'єктних ембедингів} $\mathbf{O}^{(L_{\text{dec}})} \in \mathbb{R}^{M \times D}$, де кожен рядок описує один конкретний екземпляр об'єкта.
@@ -714,19 +721,23 @@ $204$ & собака & $0{,}88$ & $[300,\ 220,\ 455,\ 398]$ \\
 
     \item \textbf{Шар обробки (математика та сенс):}
     \begin{itemize}
-        \item \emph{Підшар 5.1 (Self-Attention між слотами):} нехай $\tilde{\mathbf{O}}^{(r)} = \text{LN}(\mathbf{O}^{(r)})$. Навчені позиційні запити $\mathbf{P}_{\text{query}}$ додаються як до запитів $\mathbf{Q}_{\text{self}}$, так і до ключів $\mathbf{K}_{\text{self}}$ (але не до значень $\mathbf{V}_{\text{self}}$), що дозволяє слотам розрізняти одне одного вже на першому кроці $r = 0$ при $\mathbf{O}^{(0)} = \mathbf{0}$:
+        \item \emph{Підшар 5.1 (Self-Attention між слотами):} слот входить в увагу як є, без нормалізації перед проєкціями. Навчені позиційні запити $\mathbf{P}_{\text{query}}$ додаються як до запитів $\mathbf{Q}_{\text{self}}$, так і до ключів $\mathbf{K}_{\text{self}}$ (але не до значень $\mathbf{V}_{\text{self}}$), що дозволяє слотам розрізняти одне одного вже на першому кроці $r = 0$ при $\mathbf{O}^{(0)} = \mathbf{0}$:
         \[
-        \mathbf{Q}_{\text{self}}^{(r,m)} = \big(\tilde{\mathbf{O}}^{(r)} + \mathbf{P}_{\text{query}}\big)\mathbf{W}_{Q,\text{self}}^{(r,m)}, \quad \mathbf{K}_{\text{self}}^{(r,m)} = \big(\tilde{\mathbf{O}}^{(r)} + \mathbf{P}_{\text{query}}\big)\mathbf{W}_{K,\text{self}}^{(r,m)}, \quad \mathbf{V}_{\text{self}}^{(r,m)} = \tilde{\mathbf{O}}^{(r)}\mathbf{W}_{V,\text{self}}^{(r,m)} \in \mathbb{R}^{M \times d_k}
+        \begin{aligned}
+        \mathbf{Q}_{\text{self}}^{(r,m)} &= \big(\mathbf{O}^{(r)} + \mathbf{P}_{\text{query}}\big)\mathbf{W}_{Q,\text{self}}^{(r,m)} \in \mathbb{R}^{M \times d_k}, \\
+        \mathbf{K}_{\text{self}}^{(r,m)} &= \big(\mathbf{O}^{(r)} + \mathbf{P}_{\text{query}}\big)\mathbf{W}_{K,\text{self}}^{(r,m)} \in \mathbb{R}^{M \times d_k}, \\
+        \mathbf{V}_{\text{self}}^{(r,m)} &= \mathbf{O}^{(r)}\mathbf{W}_{V,\text{self}}^{(r,m)} \in \mathbb{R}^{M \times d_k}
+        \end{aligned}
         \]
         \[
         \mathbf{A}_{\text{self}}^{(r,m)} = \text{softmax}_{\text{row}}\!\left(\frac{\mathbf{Q}_{\text{self}}^{(r,m)}\big(\mathbf{K}_{\text{self}}^{(r,m)}\big)^T}{\sqrt{d_k}}\right) \in \mathbb{R}^{M \times M},
         \]
         \[
-        \mathbf{O'}^{(r)} = \mathbf{O}^{(r)} + \text{MHSA}_{\text{self}}\big(\mathbf{Q}_{\text{self}}, \mathbf{K}_{\text{self}}, \mathbf{V}_{\text{self}}\big) \in \mathbb{R}^{M \times D}
+        \mathbf{O'}^{(r)} = \text{LN}\Big(\mathbf{O}^{(r)} + \text{MHSA}_{\text{self}}\big(\mathbf{Q}_{\text{self}}, \mathbf{K}_{\text{self}}, \mathbf{V}_{\text{self}}\big)\Big) \in \mathbb{R}^{M \times D}
         \]
-        \item \emph{Підшар 5.2 (Cross-Attention слотів до зображення):} запити формуються з нормалізованого стану слотів та $\mathbf{P}_{\text{query}}$, ключі --- з просторової пам'яті $\mathbf{F}$ та $\mathbf{P}_{\text{2D}}$, а значення --- безпосередньо з $\mathbf{F}$:
+        \item \emph{Підшар 5.2 (Cross-Attention слотів до зображення):} запити формуються зі стану слотів після самоуваги ($\mathbf{O'}^{(r)}$, він уже нормований) та $\mathbf{P}_{\text{query}}$, ключі --- з просторової пам'яті $\mathbf{F}$ та $\mathbf{P}_{\text{2D}}$, а значення --- безпосередньо з $\mathbf{F}$:
         \[
-        \mathbf{Q}_{\text{cross}}^{(r,m)} = \big(\text{LN}(\mathbf{O'}^{(r)}) + \mathbf{P}_{\text{query}}\big)\mathbf{W}_{Q,\text{cross}}^{(r,m)} \in \mathbb{R}^{M \times d_k}
+        \mathbf{Q}_{\text{cross}}^{(r,m)} = \big(\mathbf{O'}^{(r)} + \mathbf{P}_{\text{query}}\big)\mathbf{W}_{Q,\text{cross}}^{(r,m)} \in \mathbb{R}^{M \times d_k}
         \]
         \[
         \mathbf{K}_{\text{cross}}^{(r,m)} = (\mathbf{F} + \mathbf{P}_{\text{2D}})\mathbf{W}_{K,\text{cross}}^{(r,m)} \in \mathbb{R}^{N \times d_k}, \quad \mathbf{V}_{\text{cross}}^{(r,m)} = \mathbf{F}\mathbf{W}_{V,\text{cross}}^{(r,m)} \in \mathbb{R}^{N \times d_k}
@@ -735,15 +746,18 @@ $204$ & собака & $0{,}88$ & $[300,\ 220,\ 455,\ 398]$ \\
         \mathbf{A}_{\text{cross}}^{(r,m)} = \text{softmax}_{\text{row}}\!\left(\frac{\mathbf{Q}_{\text{cross}}^{(r,m)}\big(\mathbf{K}_{\text{cross}}^{(r,m)}\big)^T}{\sqrt{d_k}}\right) \in \mathbb{R}^{M \times N}
         \]
         \[
-        \mathbf{O''}^{(r)} = \mathbf{O'}^{(r)} + \text{MHCA}\big(\mathbf{Q}_{\text{cross}}, \mathbf{K}_{\text{cross}}, \mathbf{V}_{\text{cross}}\big) \in \mathbb{R}^{M \times D}
+        \mathbf{O''}^{(r)} = \text{LN}\Big(\mathbf{O'}^{(r)} + \text{MHCA}\big(\mathbf{Q}_{\text{cross}}, \mathbf{K}_{\text{cross}}, \mathbf{V}_{\text{cross}}\big)\Big) \in \mathbb{R}^{M \times D}
         \]
-        \item \emph{Підшар 5.3 (Потокенний FFN):} $\mathbf{O}^{(r+1)} = \mathbf{O''}^{(r)} + \text{MLP}\big(\text{LN}(\mathbf{O''}^{(r)})\big) \in \mathbb{R}^{M \times D}$.
+        \item \emph{Підшар 5.3 (Потокенний FFN):} $\text{MLP}$ обробляє кожен слот окремо: $\text{MLP}(\mathbf{x}) = \text{ReLU}(\mathbf{x}\mathbf{W}_1 + \mathbf{b}_1)\mathbf{W}_2 + \mathbf{b}_2$, де $\mathbf{x} \in \mathbb{R}^{1 \times D}$ --- рядок матриці, $\mathbf{W}_1 \in \mathbb{R}^{D \times D_{\text{ff}}}$, $\mathbf{W}_2 \in \mathbb{R}^{D_{\text{ff}} \times D}$, а $D_{\text{ff}}$ --- прихована ширина (натуральне число; у відкритому коді за замовчуванням $2048$). Підшар теж закінчується додаванням залишку й нормалізацією:
+        \[
+        \mathbf{O}^{(r+1)} = \text{LN}\Big(\mathbf{O''}^{(r)} + \text{MLP}\big(\mathbf{O''}^{(r)}\big)\Big) \in \mathbb{R}^{M \times D}.
+        \]
     \end{itemize}
     На цьому етапі змінюється сам базис подання: від \textbf{регулярної просторової сітки} ($N$ квадратів) мережа переходить до \textbf{множини об'єктів} ($M$ кандидатів). У \texttt{Cross-Attention} ($M \times N$) кожен $j$-й слот використовує свій рядок матриці $\mathbf{A}_{\text{cross}}$ як м'яку маску уваги по всіх $N$ квадратах кадру, стягуючи ознаки окремого об'єкта в один $D$-вимірний вектор.
 
     \item \textbf{Апаратна реалізація та рушії:} Проєкції $\mathbf{K}_{\text{cross}}^{(r,m)}$ і $\mathbf{V}_{\text{cross}}^{(r,m)}$ залежать лише від пам'яті $\mathbf{F}$, таблиці $\mathbf{P}_{\text{2D}}$ та ваг шару, але не від слотів, тому в межах шару $r$ вони обчислюються один раз для всіх $M$ слотів. Проте кожен шар декодера має власні ваги $\mathbf{W}_{K,\text{cross}}^{(r,m)}$ і $\mathbf{W}_{V,\text{cross}}^{(r,m)}$, тож їх рахують окремо в кожному з $L_{\text{dec}}$ шарів (сама пам'ять $\mathbf{F}$ спільна для всіх шарів), тобто «один раз» означає один раз на шар, а не на весь прохід. Щодо вартості: нехай $M$ --- кількість слотів ($300$), $N$ --- кількість квадратів ($1296$--$1600$), $T = N + 1$. Матриця $\mathbf{A}_{\text{cross}} \in \mathbb{R}^{M \times N}$ разом зі зважуванням значень дає $2MND$ операцій множення--додавання проти $2T^2D$ для самоуваги енкодера, тобто лише в $T^2/(MN) \approx 4$--$5$ разів менше (приблизно $5{,}3$ при $N = 1600$ і $4{,}3$ при $N = 1296$), а не «на порядок». Водночас проєкції $\mathbf{K}$ та $\mathbf{V}$ за $N$ токенами коштують $2ND^2$ на шар і при $D > M$ перевищують вартість самої матриці уваги в $D/M$ разів. Разом із проєкціями $\mathbf{Q}$ та виходу ($2MD^2$) весь підшар перехресної уваги коштує приблизно $0{,}2$ вартості одного блока енкодера ($\approx 0{,}20$ при $D = 768$, $N = 1600$; $\approx 0{,}21$ при $D = 384$, $N = 1296$).
 
-    \item \textbf{Вихід:} Фінальна матриця об'єктних ембедингів $\mathbf{O}^{(L_{\text{dec}})} \in \mathbb{R}^{M \times D}$, де кожен із $M$ рядків кодує один потенційний екземпляр об'єкта (його клас, геометрію та межі). Перед головами (Етап 6) і перед допоміжними втратами (Етап 8) вихід кожного шару нормується спільним фінальним шаром $\tilde{\mathbf{O}}^{(r)} = \text{LN}_{\text{dec}}(\mathbf{O}^{(r)})$ з навченими $\bm{\gamma}_{\text{dec}}, \bm{\beta}_{\text{dec}} \in \mathbb{R}^{1 \times D}$: у Pre-Norm-записі потік залишків сам по собі не нормований.
+    \item \textbf{Вихід:} Фінальна матриця об'єктних ембедингів $\mathbf{O}^{(L_{\text{dec}})} \in \mathbb{R}^{M \times D}$, де кожен із $M$ рядків кодує один потенційний екземпляр об'єкта (його клас, геометрію та межі). Кожен шар закінчується $\text{LN}$, тож $\mathbf{O}^{(r)}$ уже нормований. Додатково перед головами (Етап 6) і перед допоміжними втратами (Етап 8) вихід кожного шару, $r = 1, \dots, L_{\text{dec}}$, проходить ще через один шар $\tilde{\mathbf{O}}^{(r)} = \text{LN}_{\text{dec}}(\mathbf{O}^{(r)}) \in \mathbb{R}^{M \times D}$ з навченими $\bm{\gamma}_{\text{dec}}, \bm{\beta}_{\text{dec}} \in \mathbb{R}^{1 \times D}$; він спільний для всіх шарів, тому голови отримують числа однакового масштабу з будь-якого шару (так зроблено в DETR та в коді RF-DETR).
 \end{itemize}
 
 \subsubsection{Варіант B (уточнення 1): деформовна перехресна увага}\label{sec:dec_B}
@@ -753,7 +767,7 @@ $204$ & собака & $0{,}88$ & $[300,\ 220,\ 455,\ 398]$ \\
 \textbf{Позначення} (опорні точки та зсуви введено в Етапі 4; нижче --- розміри та діапазони):
 \begin{itemize}
     \item $h$ --- кількість голів (натуральне, наприклад $8$), $d_k = D/h$; $N_{\text{lvl}}$ --- кількість масштабів карти ознак; $N_{\text{pts}}$ --- кількість точок на голову й масштаб (наприклад $4$);
-    \item $\mathbf{q}_i \in \mathbb{R}^{1 \times D}$ --- $i$-й рядок матриці $\text{LN}(\mathbf{O'}^{(r)}) + \mathbf{P}_{\text{query}}$ (вміст слота плюс його «ім'я»);
+    \item $\mathbf{q}_i \in \mathbb{R}^{1 \times D}$ --- $i$-й рядок матриці $\mathbf{O'}^{(r)} + \mathbf{P}_{\text{query}}$ (нормований вміст слота після самоуваги плюс його «ім'я»);
     \item $\hat{\mathbf{p}}_i \in (0, 1)^{1 \times 2}$ --- опорна точка слота, $\phi_s(\hat{\mathbf{p}}_i)$ --- вона в координатах клітинок карти $\mathbf{F}^{(s)}$;
     \item $\mathbf{W}_{\Delta}^{(r,m,s,k)} \in \mathbb{R}^{D \times 2}$ та $\mathbf{w}_{a}^{(r,m,s,k)} \in \mathbb{R}^{D \times 1}$ --- навчені ваги для зсуву й для ваги уваги $k$-ї точки на масштабі $s$ у голові $m$; $\mathbf{W}_V^{(r,m)} \in \mathbb{R}^{D \times d_k}$, $\mathbf{W}_O^{(r)} \in \mathbb{R}^{D \times D}$.
 \end{itemize}
@@ -765,8 +779,11 @@ a_{i,m,s,k} = \frac{\exp\big(\mathbf{q}_i \mathbf{w}_{a}^{(r,m,s,k)}\big)}{\sum_
 \]
 тобто для кожного слота $i$ і голови $m$ ваги $a_{i,m,s,k}$ додатні й у сумі дають $1$. Значення беруться з карти $\mathbf{V}^{(r,m,s)} = \mathbf{F}^{(s)}\mathbf{W}_V^{(r,m)} \in \mathbb{R}^{H_s \times W_s \times d_k}$ білінійною інтерполяцією $\text{Bil}(\cdot, \cdot)$ (значення в нецілій точці --- зважене середнє чотирьох сусідніх клітинок; за межами карти --- нулі):
 \[
-\mathbf{u}_{i,m} = \sum_{s=1}^{N_{\text{lvl}}}\sum_{k=1}^{N_{\text{pts}}} a_{i,m,s,k}\;\text{Bil}\Big(\mathbf{V}^{(r,m,s)},\ \phi_s(\hat{\mathbf{p}}_i) + \Delta\mathbf{p}_{i,m,s,k}\Big) \in \mathbb{R}^{1 \times d_k}, \qquad
-\mathbf{O''}^{(r)}_{i} = \mathbf{O'}^{(r)}_{i} + \big[\mathbf{u}_{i,1};\dots;\mathbf{u}_{i,h}\big]\mathbf{W}_O^{(r)}.
+\mathbf{u}_{i,m} = \sum_{s=1}^{N_{\text{lvl}}}\sum_{k=1}^{N_{\text{pts}}} a_{i,m,s,k}\;\text{Bil}\Big(\mathbf{V}^{(r,m,s)},\ \phi_s(\hat{\mathbf{p}}_i) + \Delta\mathbf{p}_{i,m,s,k}\Big) \in \mathbb{R}^{1 \times d_k},
+\]
+а виходи голів склеюються, проєктуються матрицею $\mathbf{W}_O^{(r)}$, додаються до входу й нормалізуються:
+\[
+\mathbf{O''}^{(r)}_{i} = \text{LN}\Big(\mathbf{O'}^{(r)}_{i} + \big[\mathbf{u}_{i,1};\dots;\mathbf{u}_{i,h}\big]\mathbf{W}_O^{(r)}\Big).
 \]
 
 \textbf{Що це дає.} Матриця $\mathbf{A}_{\text{cross}} \in \mathbb{R}^{M \times N}$ та проєкція ключів зникають: слот читає лише $h \cdot N_{\text{lvl}} \cdot N_{\text{pts}}$ точок. Для $h = 8$, $N_{\text{lvl}} = 1$, $N_{\text{pts}} = 4$ це $32$ зчитування на слот замість $N = 1600$ клітинок, тобто у $50$ разів менше. Проєкція значень $\mathbf{F}^{(s)}\mathbf{W}_V$ по всій карті лишається.
@@ -979,5 +996,155 @@ a_{i,m,s,k} = \frac{\exp\big(\mathbf{q}_i \mathbf{w}_{a}^{(r,m,s,k)}\big)}{\sum_
     \theta_{t+1} = \theta_t - \eta \cdot \text{AdamW}\big(\nabla_{\theta}\mathcal{L}_{\text{total}}(\theta_t)\big)
     \]
 \end{itemize}
+
+\newpage
+
+% ==============================================================================
+\section{Довідник: схеми нормалізації та математичні функції документа}
+% ==============================================================================
+
+\subsection{Pre-Norm проти Post-Norm: формули та практичні наслідки}
+
+У моделі поєднано дві схеми розташування шару нормалізації \texttt{LayerNorm} відносно підшару $\mathcal{F}(\cdot)$ (де $\mathcal{F}$ --- це $\text{MHSA}$, $\text{MHCA}$ або $\text{MLP}$) та залишкового з'єднання (residual connection):
+\begin{itemize}
+    \item \textbf{Pre-Norm} (енкодер \textbf{ViT / DINOv2}): нормалізація виконується \emph{перед} підшаром, а залишкова гілка залишається чистою:
+    \[
+    \mathbf{x}^{(l+1)} = \mathbf{x}^{(l)} + \mathcal{F}\!\big(\text{LN}(\mathbf{x}^{(l)})\big).
+    \]
+    \item \textbf{Post-Norm} (декодер оригінального \textbf{DETR}, \textbf{Deformable DETR} та відкритий код \textbf{RF-DETR}): підшар працює над ненормованим входом, а нормалізація застосовується \emph{після} додавання залишку:
+    \[
+    \mathbf{x}^{(l+1)} = \text{LN}\!\big(\mathbf{x}^{(l)} + \mathcal{F}(\mathbf{x}^{(l)})\big).
+    \]
+\end{itemize}
+
+Якщо розгорнути стек із $L$ послідовних блоків, різниця проявляється у структурі наскрізного потоку даних та градієнтів:
+\[
+\begin{aligned}
+\textbf{Pre-Norm:}\quad & \mathbf{x}^{(L)} = \mathbf{x}^{(0)} + \sum_{l=0}^{L-1} \mathcal{F}_l\!\big(\text{LN}_l(\mathbf{x}^{(l)})\big) \quad \Longrightarrow \quad \frac{\partial \mathbf{x}^{(L)}}{\partial \mathbf{x}^{(0)}} = \mathbf{I} + \sum_{l=0}^{L-1} \frac{\partial \mathcal{F}_l(\dots)}{\partial \mathbf{x}^{(0)}}, \\[4pt]
+\textbf{Post-Norm:}\quad & \mathbf{x}^{(L)} = \text{LN}_{L-1}\!\Big(\dots \text{LN}_0\!\big(\mathbf{x}^{(0)} + \mathcal{F}_0(\mathbf{x}^{(0)})\big) \dots + \mathcal{F}_{L-1}(\mathbf{x}^{(L-1)})\Big).
+\end{aligned}
+\]
+
+\begin{notebox}
+\textbf{Практичні наслідки:}
+\begin{itemize}
+    \item \textbf{Головна «магістраль» чи ні.} У \textbf{Pre-Norm} потік $\mathbf{x}$ проходить через усі шари без змін, лише додаючи поправки (одинична матриця $\mathbf{I}$ у похідній). Градієнт тече прямо до ранніх шарів, тому глибока мережа навчається стабільно й часто без довгого «розігріву» (\emph{warmup}) швидкості навчання. У \textbf{Post-Norm} кожен шар перемасштабовує весь потік операцією $\text{LN}$, тож градієнт у нижніх шарах слабшає, і потрібен ретельний підбір швидкості навчання та розігріву. Зате натреновані Post-Norm-моделі нерідко виявляються трохи точнішими.
+    \item \textbf{Масштаб виходу.} У \textbf{Pre-Norm} числа в потоці накопичуються з кожним шаром і лишаються ненормованими, тому перед передачею в голови потрібен фінальний шар нормалізації ($\text{LN}_{\text{final}}$ в енкодері, $\text{LN}_{\text{dec}}$ перед головами декодера). У \textbf{Post-Norm} вихід кожного шару вже нормований.
+\end{itemize}
+\end{notebox}
+
+\subsection{Словник математичних функцій та операторів моделі}
+
+У таблицях нижче зведено всі функції, оператори та критерії втрат, використані в документі: їхня розшифровка, покомпонентний математичний запис (через індекси та суми там, де матричний запис може бути неоднозначним) і відповідний об'єкт або функція у \textbf{PyTorch}.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.35}
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{4.3cm}}
+\toprule
+\textbf{Позначення та назва} & \textbf{Математичний запис (покомпонентно)} & \textbf{Об'єкт / функція у PyTorch} \\
+\midrule
+$\text{LN}(\mathbf{X})$, $\text{LayerNorm}$ \newline (\emph{Layer Normalization} --- пошарова нормалізація) &
+Для матриці $\mathbf{X} \in \mathbb{R}^{T \times D}$ нормує кожен рядок $i$ окремо вздовж осі ознак $d = 1 \dots D$:
+$\mu_i = \frac{1}{D}\sum_{d=1}^{D} X_{i,d}$, $\sigma_i^2 = \frac{1}{D}\sum_{d=1}^{D}(X_{i,d} - \mu_i)^2$,
+$[\text{LN}(\mathbf{X})]_{i,d} = \gamma_d \frac{X_{i,d} - \mu_i}{\sqrt{\sigma_i^2 + \varepsilon}} + \beta_d$ ($\gamma_d, \beta_d$ --- навчені параметри). &
+\texttt{nn.LayerNorm(D, eps=1e-5)} \newline або \texttt{F.layer\_norm(x, (D,))} \\
+\midrule
+$\text{softmax}_{\text{row}}(\mathbf{M})$ \newline (\emph{Normalized Exponential} --- порядковий softmax) &
+Для матриці $\mathbf{M} \in \mathbb{R}^{R \times C}$ перетворює кожен рядок $i$ на розподіл імовірностей:
+$[\text{softmax}_{\text{row}}(\mathbf{M})]_{i,j} = \frac{\exp(M_{i,j})}{\sum_{k=1}^{C} \exp(M_{i,k})} \in (0, 1)$, $\sum_{j=1}^{C} [\dots]_{i,j} = 1$. &
+\texttt{nn.Softmax(dim=-1)} \newline або \texttt{torch.softmax(M, dim=-1)} \\
+\midrule
+$\sigma(x)$ та $\sigma^{-1}(p)$ \newline (\emph{Sigmoid} --- сигмоїда та \emph{Logit} --- обернена сигмоїда) &
+Застосовуються поелементно до скалярів і тензорів:
+$[\sigma(\mathbf{X})]_{i,j} = \frac{1}{1 + e^{-X_{i,j}}} \in (0, 1)$;
+$\sigma^{-1}(p) = \ln\!\left(\frac{p}{1 - p}\right) \in \mathbb{R}$ для $p \in (0, 1)$. &
+\texttt{nn.Sigmoid()} / \texttt{torch.sigmoid(x)}; \newline \texttt{torch.logit(p, eps=1e-6)} \\
+\midrule
+$\text{ReLU}(x)$ \newline (\emph{Rectified Linear Unit} --- випрямлена лінійна функція) &
+Поелементне зрізання від'ємної частини:
+$[\text{ReLU}(\mathbf{X})]_{i,j} = \max(0, X_{i,j})$. &
+\texttt{nn.ReLU()} \newline або \texttt{F.relu(x)} \\
+\midrule
+$\text{GELU}(x)$ \newline (\emph{Gaussian Error Linear Unit}) &
+Поелементне зважування функцією розподілу стандартного нормального закону $\Phi(x)$:
+$\text{GELU}(x) = x\,\Phi(x) = \frac{x}{2}\!\left(1 + \operatorname{erf}\!\left(\frac{x}{\sqrt{2}}\right)\right)$. &
+\texttt{nn.GELU()} \newline або \texttt{F.gelu(x)} \\
+\midrule
+$\text{Linear}(d_{\text{in}} \to d_{\text{out}})$ \newline (афінна лінійна проєкція) &
+Діє порядково: для $\mathbf{X} \in \mathbb{R}^{T \times d_{\text{in}}}$, $\mathbf{W} \in \mathbb{R}^{d_{\text{in}} \times d_{\text{out}}}$, $\mathbf{b} \in \mathbb{R}^{1 \times d_{\text{out}}}$:
+$[\mathbf{X}\mathbf{W} + \mathbf{1}_T\mathbf{b}]_{i,j} = \sum_{k=1}^{d_{\text{in}}} X_{i,k} W_{k,j} + b_j$. &
+\texttt{nn.Linear(d\_in, d\_out)} \\
+\midrule
+$\text{MLP}(\mathbf{x})$, $\text{FFN}(\mathbf{x})$ \newline (\emph{Multi-Layer Perceptron / Feed-Forward Network}) &
+Потокенна двошарова (або тришарова в Box Head) мережа:
+$\text{MLP}(\mathbf{x}) = \phi(\mathbf{x}\mathbf{W}_1 + \mathbf{b}_1)\mathbf{W}_2 + \mathbf{b}_2$, де $\phi = \text{GELU}$ в енкодері ($D \to 4D \to D$) та $\phi = \text{ReLU}$ у декодері ($D \to D_{\text{ff}} \to D$). &
+\texttt{nn.Sequential(nn.Linear(...), nn.GELU(), nn.Linear(...))} \\
+\midrule
+$\text{MHSA}$, $\text{MHCA}$ \newline (\emph{Multi-Head Self-/Cross-Attention} --- багатоголова увага) &
+Для $h$ голів ($d_k = D/h$) обчислює $\mathbf{H}^{(m)} = \text{softmax}_{\text{row}}\!\left(\frac{\mathbf{Q}^{(m)}(\mathbf{K}^{(m)})^T}{\sqrt{d_k}}\right)\mathbf{V}^{(m)}$ і склеює по стовпцях:
+$\text{MHA} = [\mathbf{H}^{(1)} \,\|\, \dots \,\|\, \mathbf{H}^{(h)}]\mathbf{W}_O$. &
+\texttt{nn.MultiheadAttention(D, h, batch\_first=True)} або \texttt{F.scaled\_dot\_product\_attention} \\
+\midrule
+$\text{Bil}(\mathbf{V}, (x, y))$ \newline (\emph{Bilinear Interpolation} --- білінійна інтерполяція) &
+Для 2D-карти $\mathbf{V} \in \mathbb{R}^{H_s \times W_s \times d_k}$ та нецілої точки $(x, y)$, де $x_0 = \lfloor x \rfloor$, $y_0 = \lfloor y \rfloor$, $dx = x - x_0$, $dy = y - y_0$:
+$(1{-}dx)(1{-}dy)\mathbf{V}[y_0,x_0] + dx(1{-}dy)\mathbf{V}[y_0,x_1] + (1{-}dx)dy\mathbf{V}[y_1,x_0] + dx\,dy\,\mathbf{V}[y_1,x_1]$ (поза картою --- $\mathbf{0}$). &
+\texttt{F.grid\_sample(V, grid, mode='bilinear', padding\_mode='zeros')} \\
+\midrule
+$\text{Patchify}$, $\text{Concat}$, $\text{Reshape}$, $\text{Slice}$ &
+$\text{Patchify}$: розбиття $H \times W \times C_{\text{ch}}$ на квадрати $P \times P$;
+$\text{Concat}$: об'єднання тензорів уздовж осі;
+$\text{Reshape}$: зміна розмірностей без копіювання;
+$\text{Slice } [1:N]$: відкидання перших токенів (\texttt{[CLS]}, регістрів). &
+\texttt{nn.Conv2d(C, D, P, stride=P)}; \newline \texttt{torch.cat}; \texttt{x.reshape(...)}; \newline \texttt{x[:, 1:, :]} \\
+\bottomrule
+\end{tabularx}
+\caption{Базові шари, нормалізація, активації та тензорні операції (Етапи 1--6).}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.35}
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{4.3cm}}
+\toprule
+\textbf{Позначення та назва} & \textbf{Математичний запис (покомпонентно)} & \textbf{Об'єкт / функція у PyTorch} \\
+\midrule
+$\sin(\cdot),\, \cos(\cdot)$ у $\mathbf{P}_{\text{2D}}$ \newline (2D-синусоїдальне кодування) &
+Для клітинки $(y, x)$ сітки $n_H \times n_W$ ($\tilde{y} = 2\pi y/n_H$, $\tilde{x} = 2\pi x/n_W$) та смуги $k = 0 \dots \frac{D}{4}-1$ ($\omega_k = \tau^{-4k/D}$):
+парні координати --- $\sin(\tilde{y}\,\omega_k),\, \sin(\tilde{x}\,\omega_k)$, непарні --- $\cos(\tilde{y}\,\omega_k),\, \cos(\tilde{x}\,\omega_k)$. &
+\texttt{torch.sin(...)}, \newline \texttt{torch.cos(...)} \\
+\midrule
+$\phi_s(\hat{\mathbf{p}}_i)$ \newline (переведення опорної точки в координати рівня $s$) &
+Масштабування нормованої точки $\hat{\mathbf{p}}_i = (\hat{p}_{i,x}, \hat{p}_{i,y}) \in (0, 1)^2$ на розміри карти $W_s \times H_s$:
+$\phi_s(\hat{\mathbf{p}}_i) = (\hat{p}_{i,x} W_s,\; \hat{p}_{i,y} H_s)$. &
+Поелементне множення тензорів: \texttt{ref\_pts * valid\_ratios} \\
+\midrule
+$\arg\min_{\pi \in \mathfrak{S}_M} \sum_{j=1}^G C_{\pi(j), j}$ \newline (\emph{Hungarian Matching} --- угорський алгоритм) &
+Пошук ін'єктивного призначення $\hat{\pi}: \{1,\dots,G\} \to \{1,\dots,M\}$ з мінімальною сумарною вагою $C_{i,j}$ (недиференційовна дискретна операція). &
+\texttt{scipy.optimize.linear\_sum\_assignment} (у блоці \texttt{torch.no\_grad()}) \\
+\midrule
+$\mathcal{L}_{\text{Focal}}(\hat{\mathbf{P}}, \mathbf{T})$ \newline (\emph{Binary Focal Loss} --- фокальна втрата) &
+$-\frac{1}{\max(G, 1)} \sum_{i=1}^{M} \sum_{c=1}^{N_{\text{cls}}} \alpha_t(i, c)\big(1 - p_t(i, c)\big)^{\gamma_{\text{foc}}} \ln\big(p_t(i, c)\big)$,
+де $p_t = \hat{P}_{i,c}$ при $T_{i,c}=1$ та $p_t = 1 - \hat{P}_{i,c}$ при $T_{i,c}=0$. &
+\texttt{torchvision.ops.sigmoid\_focal\_loss(..., reduction='sum')} \\
+\midrule
+$\|\mathbf{b}_j - \hat{\mathbf{b}}_i\|_1$, $\mathcal{L}_{L_1}$ \newline ($L_1$-норма / MAE-втрата координат рамок) &
+$\|\mathbf{b}_j - \hat{\mathbf{b}}_i\|_1 = \sum_{k=1}^{4} |b_{j,k} - \hat{b}_{i,k}|$;
+$\mathcal{L}_{L_1} = \frac{1}{\max(G, 1)} \sum_{j=1}^{G} \|\mathbf{b}_j - \hat{\mathbf{b}}_{\hat{\pi}(j)}\|_1$. &
+\texttt{F.l1\_loss(pred, target, reduction='none').sum(-1)} \\
+\midrule
+$\text{IoU}$, $\text{GIoU}$, $\mathcal{L}_{\text{GIoU}}$ \newline (\emph{Generalized Intersection over Union}) &
+$\text{IoU} = \frac{|\mathbf{b} \cap \hat{\mathbf{b}}|}{|\mathbf{b} \cup \hat{\mathbf{b}}|}$,
+$\text{GIoU} = \text{IoU} - \frac{|\mathbf{C}_{\text{hull}} \setminus (\mathbf{b} \cup \hat{\mathbf{b}})|}{|\mathbf{C}_{\text{hull}}|}$,
+$\mathcal{L}_{\text{GIoU}} = \frac{1}{\max(G, 1)}\sum_{j=1}^{G}\big(1 - \text{GIoU}(\mathbf{b}_j, \hat{\mathbf{b}}_{\hat{\pi}(j)})\big)$. &
+\texttt{torchvision.ops.generalized\_box\_iou\_loss(..., reduction='sum')} \\
+\bottomrule
+\end{tabularx}
+\caption{Координатні відображення, біпартитне зіставлення та функції втрат (Етапи 4, 7--8).}
+\end{table}
 
 \end{document}

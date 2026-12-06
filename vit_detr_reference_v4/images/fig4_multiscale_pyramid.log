@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.29 (MiKTeX 26.2) (preloaded format=pdflatex 2026.5.10)  4 DEC 2026 12:21
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (MiKTeX 26.2) (preloaded format=pdflatex 2026.5.10)  5 DEC 2026 08:55
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -793,7 +793,7 @@ File: t2acmtt.fd 2001/08/11 v1.0a Computer Modern Cyrillic font definitions
 
 
 Non-PDF special ignored!
-<special> papersize=689.56148pt,348.72255pt
+<special> papersize=780.63934pt,348.72255pt
 {C:/Users/stefan/AppData/Local/MiKTeX/fonts/map/pdftex/pdftex.map}]
 (fig4_multiscale_pyramid.aux)
  ***********
@@ -802,10 +802,10 @@ L3 programming layer <2026-03-20>
  ***********
  ) 
 Here is how much of TeX's memory you used:
- 16681 strings out of 467690
- 328100 string characters out of 5425030
- 755186 words of memory out of 5000000
- 45414 multiletter control sequences out of 15000+600000
+ 16682 strings out of 467690
+ 328108 string characters out of 5425030
+ 755866 words of memory out of 5000000
+ 45415 multiletter control sequences out of 15000+600000
  649718 words of font info for 97 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
  117i,10n,121p,435b,846s stack positions out of 10000i,1000n,20000p,200000b,200000s
@@ -835,9 +835,9 @@ lic/amsfonts/cm/cmr9.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/c
 m/cmsy6.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmsy8.pfb><
 C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmsy9.pfb><C:/Program Fi
 les/MiKTeX/fonts/type1/public/amsfonts/symbols/msbm10.pfb>
-Output written on fig4_multiscale_pyramid.pdf (1 page, 258612 bytes).
+Output written on fig4_multiscale_pyramid.pdf (1 page, 259348 bytes).
 PDF statistics:
- 410 PDF objects out of 1000 (max. 8388607)
+ 413 PDF objects out of 1000 (max. 8388607)
  0 named destinations out of 1000 (max. 500000)
  13 words of extra memory for PDF output out of 10000 (max. 10000000)
 

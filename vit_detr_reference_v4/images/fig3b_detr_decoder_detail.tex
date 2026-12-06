@@ -1,0 +1,261 @@
+\documentclass[tikz,border=6pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,bm}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds}
+
+% Палітра кольорів (відповідає fig3b_detr_decoder_detail.pdf)
+\definecolor{outerbg}{RGB}{250,252,255}
+\definecolor{outerborder}{RGB}{203,213,225}
+
+\definecolor{membg}{RGB}{239,246,255}
+\definecolor{memborder}{RGB}{37,99,235}
+\definecolor{memaccent}{RGB}{29,78,216}
+
+\definecolor{posbg}{RGB}{236,253,245}
+\definecolor{posborder}{RGB}{5,150,105}
+\definecolor{postitle}{RGB}{6,78,59}
+\definecolor{postext}{RGB}{6,95,70}
+
+\definecolor{qrybg}{RGB}{254,243,199}
+\definecolor{qryborder}{RGB}{217,119,6}
+\definecolor{qrytitle}{RGB}{120,53,15}
+\definecolor{qrytext}{RGB}{146,64,14}
+\definecolor{mlpborder}{RGB}{180,83,9}
+
+\definecolor{lnbg}{RGB}{241,245,249}
+\definecolor{lnborder}{RGB}{100,116,139}
+
+\definecolor{selfbg}{RGB}{224,231,255}
+\definecolor{selfborder}{RGB}{67,56,202}
+\definecolor{selftitle}{RGB}{30,27,75}
+\definecolor{selftext}{RGB}{49,46,129}
+
+\definecolor{crossbg}{RGB}{224,242,254}
+\definecolor{crossborder}{RGB}{3,105,161}
+\definecolor{crosstitle}{RGB}{12,74,110}
+\definecolor{crosstext}{RGB}{7,89,133}
+
+\definecolor{clsbg}{RGB}{252,231,243}
+\definecolor{clsborder}{RGB}{190,24,93}
+\definecolor{clstitle}{RGB}{131,24,67}
+\definecolor{clstext}{RGB}{157,23,77}
+
+\definecolor{boxbg}{RGB}{245,243,255}
+\definecolor{boxborder}{RGB}{109,40,217}
+\definecolor{boxtitle}{RGB}{76,29,149}
+\definecolor{boxtext}{RGB}{91,33,182}
+
+\definecolor{legendbg}{RGB}{248,250,252}
+\definecolor{ink}{RGB}{30,41,59}
+\definecolor{muted}{RGB}{71,85,105}
+\definecolor{arrowgray}{RGB}{51,65,85}
+\definecolor{resfill}{RGB}{219,234,254}
+
+\begin{document}
+\begin{tikzpicture}[
+    font=\sffamily,
+    >=Stealth,
+    mainarrow/.style={->, line width=1.1pt, draw=arrowgray},
+    mainline/.style={line width=1.1pt, draw=arrowgray},
+    resarrow/.style={->, line width=1.05pt, draw=memaccent},
+    qryarrow/.style={->, line width=1.05pt, draw=qryborder},
+    qryline/.style={line width=1.05pt, draw=qryborder},
+    posarrow/.style={->, line width=1.05pt, draw=posborder},
+    memarrow/.style={->, line width=1.05pt, draw=memborder},
+    memline/.style={line width=1.05pt, draw=memborder},
+    nodebox/.style={rectangle, rounded corners=6pt, line width=1.1pt, align=center, inner sep=5pt},
+    lnbox/.style={rectangle, rounded corners=5pt, draw=lnborder, fill=lnbg, line width=1pt,
+                  minimum width=4.6cm, minimum height=0.72cm, align=center, font=\sffamily\footnotesize, text=ink},
+    pluscircle/.style={circle, line width=1pt, minimum size=15pt, inner sep=0pt, font=\sffamily\footnotesize\bfseries},
+    qcircle/.style={pluscircle, draw=qryborder, fill=qrybg, text=qryborder},
+    pcircle/.style={pluscircle, draw=posborder, fill=posbg, text=posborder},
+    rcircle/.style={pluscircle, draw=memaccent, fill=resfill, text=memaccent}
+]
+
+% Заголовок діаграми
+\node[font=\sffamily\normalsize\bfseries, text=ink] (title) at (11.5, 17.3)
+    {B. Post-Norm Decoder Block ($\times L_{\mathrm{dec}}$) \& Prediction Heads (Stages 5--6)};
+
+% Лівий стовпець вхідних тензорів
+\node[nodebox, draw=memborder, fill=membg, minimum width=3.8cm, minimum height=1.45cm]
+    (mem) at (2.1, 11.2)
+    {{\small\bfseries\color{ink} Spatial Memory}\\[3pt]
+     {\footnotesize\color{muted} $\mathbf{F} \in \mathbb{R}^{N \times D}$}};
+
+\node[nodebox, draw=posborder, fill=posbg, minimum width=3.8cm, minimum height=1.45cm]
+    (pos) at (2.1, 9.35)
+    {{\small\bfseries\color{postitle} 2D Pos. Enc.}\\[3pt]
+     {\footnotesize\color{postext} $\mathbf{P}_{\mathrm{2D}} \in \mathbb{R}^{N \times D}$}};
+
+\node[nodebox, draw=qryborder, fill=qrybg, minimum width=3.8cm, minimum height=1.55cm]
+    (qry) at (2.1, 4.35)
+    {{\small\bfseries\color{qrytitle} Learned Queries}\\[3pt]
+     {\footnotesize\color{qrytext} $\mathbf{P}_{\mathrm{query}} \in \mathbb{R}^{M \times D}$}};
+
+% Нижній вхід декодера O^(r)
+\node[align=center, text=ink] (o_in) at (11.0, 0.85)
+    {{\small $\mathbf{O}^{(r)} \in \mathbb{R}^{M \times D}$}\\[1pt]
+     {\scriptsize\color{muted} (init: $\mathbf{O}^{(0)} = \mathbf{0}_{M \times D}$)}};
+
+% ======================== ПІДШАР 1: SELF-ATTENTION ========================
+\coordinate (b1) at (11.0, 2.25);
+\fill[memaccent] (b1) circle (1.7pt);
+
+% Розгалуження входу O^(r) у Q, K (через + P_query) та V (без LayerNorm: Post-Norm)
+\coordinate (ln1_split) at (11.0, 3.85);
+\draw[mainline] (o_in.north) -- (b1) -- (ln1_split);
+\draw[mainline] (9.0, 3.85) -- (13.0, 3.85);
+\draw[mainarrow] (9.0, 3.85) -- (9.0, 4.08);
+\draw[mainarrow] (13.0, 3.85) -- (13.0, 5.15)
+    node[near end, right=2pt, font=\sffamily\scriptsize, text=arrowgray] {$\mathbf{V}$};
+
+% Суматор запитів для Self-Attention
+\node[qcircle] (sum_q1) at (9.0, 4.35) {$+$};
+\coordinate (q_trunk) at (5.0, 4.35);
+\draw[qryline] (qry.east) -- (q_trunk);
+\fill[qryborder] (q_trunk) circle (1.8pt);
+\draw[qryarrow] (q_trunk) -- (sum_q1.west);
+
+% Розгалуження Q та K на вхід Self-Attention
+\draw[qryline] (sum_q1.north) -- (9.0, 4.85);
+\draw[qryline] (8.25, 4.85) -- (9.75, 4.85);
+\draw[qryarrow] (8.25, 4.85) -- (8.25, 5.15)
+    node[pos=0.35, left=2pt, font=\sffamily\scriptsize, text=qryborder] {$\mathbf{Q}$};
+\draw[qryarrow] (9.75, 4.85) -- (9.75, 5.15)
+    node[pos=0.35, right=2pt, font=\sffamily\scriptsize, text=qryborder] {$\mathbf{K}$};
+
+\node[nodebox, draw=selfborder, fill=selfbg, minimum width=6.8cm, minimum height=1.22cm]
+    (selfattn) at (11.0, 5.76)
+    {{\small\bfseries\color{selftitle} Multi-Head Self-Attention}\\[2pt]
+     {\footnotesize\color{selftext} Slot coordination: $\mathbf{A}_{\mathrm{self}}^{(r,m)} \in \mathbb{R}^{M \times M}$}};
+
+\node[rcircle] (res1) at (11.0, 7.05) {$+$};
+\draw[mainarrow] (selfattn.north) -- (res1.south);
+
+% Post-Norm: LayerNorm стоїть ПІСЛЯ додавання залишку
+\node[lnbox] (ln1) at (11.0, 8.05) {LayerNorm};
+\draw[mainarrow] (res1.north) -- (ln1.south);
+\draw[resarrow] (b1) -- (15.8, 2.25) |- (res1.east);
+
+% ======================== ПІДШАР 2: CROSS-ATTENTION =======================
+\coordinate (b2) at (11.0, 8.75);
+\draw[mainline] (ln1.north) -- (b2);
+\node[left=3pt, font=\sffamily\footnotesize, text=ink] at (10.95, 8.6) {$\mathbf{O}^{\prime(r)}$};
+\fill[memaccent] (b2) circle (1.7pt);
+
+% Суматор Q_cross = O' + P_query (O' вже нормований)
+\node[qcircle] (sum_q2) at (10.2, 9.35) {$+$};
+\draw[mainarrow] (b2) |- (sum_q2.east);
+\draw[qryarrow] (q_trunk) |- (sum_q2.west);
+\draw[qryarrow] (sum_q2.north) -- (10.2, 10.15)
+    node[midway, right=2pt, font=\sffamily\scriptsize, text=qryborder] {$\mathbf{Q}$};
+
+% Суматор K_cross = F + P_2D
+\node[pcircle] (sum_k) at (8.6, 9.35) {$+$};
+\draw[posarrow] (pos.east) -- (sum_k.west);
+\draw[posarrow] (sum_k.north) -- (8.6, 10.15)
+    node[midway, right=2pt, font=\sffamily\scriptsize, text=posborder] {$\mathbf{K}$};
+
+% Маршрутизація Spatial Memory F у V_cross та K_cross
+\coordinate (mem_j) at (6.2, 11.2);
+\draw[memline] (mem.east) -- (mem_j);
+\fill[memborder] (mem_j) circle (1.8pt);
+\draw[memarrow] (mem_j) -- (7.6, 11.2)
+    node[near end, above=1pt, font=\sffamily\scriptsize, text=memborder] {$\mathbf{V}$};
+\draw[memarrow] (mem_j) |- (8.32, 9.48);
+
+\node[nodebox, draw=crossborder, fill=crossbg, minimum width=6.8cm, minimum height=1.22cm]
+    (crossattn) at (11.0, 10.76)
+    {{\small\bfseries\color{crosstitle} Multi-Head Cross-Attention}\\[2pt]
+     {\footnotesize\color{crosstext} Image readout: $\mathbf{A}_{\mathrm{cross}}^{(r,m)} \in \mathbb{R}^{M \times N}$}};
+
+\node[rcircle] (res2) at (11.0, 12.05) {$+$};
+\draw[mainarrow] (crossattn.north) -- (res2.south);
+\draw[resarrow] (b2) -- (15.8, 8.75) |- (res2.east);
+
+% ========================== ПІДШАР 3: TOKEN-WISE MLP ======================
+\node[lnbox] (ln2) at (11.0, 13.0) {LayerNorm};
+\draw[mainarrow] (res2.north) -- (ln2.south);
+
+\coordinate (b3) at (11.0, 13.7);
+\draw[mainline] (ln2.north) -- (b3);
+\node[left=3pt, font=\sffamily\footnotesize, text=ink] at (10.95, 13.6) {$\mathbf{O}^{\prime\prime(r)}$};
+\fill[memaccent] (b3) circle (1.7pt);
+
+\node[nodebox, draw=mlpborder, fill=qrybg, minimum width=6.0cm, minimum height=1.15cm]
+    (mlp) at (11.0, 14.8)
+    {{\small\bfseries\color{qrytitle} Token-wise MLP (ReLU)}\\[2pt]
+     {\footnotesize\color{qrytext} $D \to D_{\mathrm{ff}} \to D$}};
+
+\draw[mainarrow] (b3) -- (mlp.south);
+
+\node[rcircle] (res3) at (15.1, 14.8) {$+$};
+\draw[mainarrow] (mlp.east) -- (res3.west);
+\draw[resarrow] (b3) -| (res3.south);
+
+% Post-Norm: LayerNorm після останнього додавання шару
+\node[lnbox, minimum width=1.9cm] (ln3) at (15.1, 16.0) {LayerNorm};
+\draw[mainarrow] (res3.north) -- (ln3.south);
+
+% ================ ПУНКТИРНА РАМКА ШАРУ ДЕКОДЕРА (Decoder Layer) =============
+\node[anchor=west, font=\sffamily\footnotesize\bfseries, text=memaccent]
+    (layer_lbl) at (4.75, 15.8)
+    {Decoder Layer $r \in \{0, \dots, L_{\mathrm{dec}}-1\}$};
+
+\begin{pgfonlayer}{background}
+\node[rectangle, rounded corners=8pt, draw=outerborder, fill=outerbg,
+      line width=1.1pt, dash pattern=on 4pt off 2pt,
+      fit=(layer_lbl)(b1)(ln1)(selfattn)(crossattn)(ln2)(mlp)(res3)(ln3), inner sep=8pt] (decoder_box) {};
+\end{pgfonlayer}
+
+% ================ ВИХІД ДЕКОДЕРА ТА ГОЛОВИ ПЕРЕДБАЧЕННЯ ===================
+\coordinate (bus) at (18.3, 14.8);
+
+% Вихід шару O^(r+1) -> спільний LN_dec -> голови
+\node[lnbox, minimum width=1.5cm] (lndec) at (18.3, 15.2) {LN$_{\mathrm{dec}}$};
+\draw[mainarrow] (ln3.east) -| (lndec.north);
+\draw[mainline] (lndec.south) -- (bus);
+
+\node[font=\sffamily\footnotesize, text=ink] at (17.0, 16.3) {$\mathbf{O}^{(r+1)}$};
+\node[anchor=east, align=right, font=\sffamily\scriptsize, text=muted] at (18.15, 14.2)
+    {After $L_{\mathrm{dec}}$ blocks:\\[1pt] {\footnotesize\color{ink}$\tilde{\mathbf{O}}^{(L_{\mathrm{dec}})}$}};
+
+\node[nodebox, draw=clsborder, fill=clsbg, minimum width=3.5cm, minimum height=2.65cm]
+    (clshead) at (20.9, 13.5)
+    {{\small\bfseries\color{clstitle} Class Head}\\[4pt]
+     {\footnotesize\color{clstext} Linear + $\sigma$}\\[4pt]
+     {\footnotesize\color{clstext} $\hat{\mathbf{P}} \in [0, 1]^{M \times N_{\mathrm{cls}}}$}\\[4pt]
+     {\scriptsize\color{muted} Focal Loss}};
+
+\node[nodebox, draw=boxborder, fill=boxbg, minimum width=3.5cm, minimum height=2.65cm]
+    (boxhead) at (20.9, 9.5)
+    {{\small\bfseries\color{boxtitle} Box Head}\\[4pt]
+     {\footnotesize\color{boxtext} 3-layer MLP + $\sigma$}\\[4pt]
+     {\footnotesize\color{boxtext} $\hat{\mathbf{B}} \in [0, 1]^{M \times 4}$}\\[4pt]
+     {\scriptsize\color{muted} $L_1 + \mathrm{GIoU}$}};
+
+\draw[mainline] (bus) -- (18.3, 9.5);
+\draw[mainarrow] (18.3, 13.5) -- (clshead.west);
+\draw[mainarrow] (18.3, 9.5) -- (boxhead.west);
+
+% ======================== ЛЕГЕНДА МАРШРУТИЗАЦІЇ ============================
+\node[rectangle, rounded corners=6pt, draw=outerborder, fill=legendbg, line width=1pt,
+      align=left, inner sep=7pt, font=\sffamily\scriptsize]
+    (legend) at (19.95, 4.25)
+    {{\footnotesize\bfseries\color{ink} Query \& Pos. Routing}\\[5pt]
+     {\color{qryborder}$\bullet$}\; {\color{qrytext}$\mathbf{P}_{\mathrm{query}} \to \mathbf{Q}_{\mathrm{self}}, \mathbf{K}_{\mathrm{self}}, \mathbf{Q}_{\mathrm{cross}}$}\\[3pt]
+     {\color{arrowgray}$\bullet$}\; {\color{ink}$\mathbf{V}_{\mathrm{self}}$ uses content $\mathbf{O}^{(r)}$ only}\\[3pt]
+     {\color{posborder}$\bullet$}\; {\color{postext}$\mathbf{P}_{\mathrm{2D}} \to \mathbf{K}_{\mathrm{cross}}$ only}\\[3pt]
+     {\color{memaccent}$\bullet$}\; {\color{memaccent}$\mathbf{V}_{\mathrm{cross}}$ uses memory $\mathbf{F}$ only}\\[3pt]
+     {\color{arrowgray}$\bullet$}\; {\color{ink}Post-Norm: LN after each residual add}\\[3pt]
+     {\color{arrowgray}$\bullet$}\; {\color{ink}LN$_{\mathrm{dec}}$: shared output norm for heads}};
+
+% ======================== ЗОВНІШНЯ РАМКА КОНТЕЙНЕРА =======================
+\begin{pgfonlayer}{background}
+\node[rectangle, rounded corners=10pt, draw=outerborder, fill=outerbg,
+      line width=1pt, dash pattern=on 4pt off 2pt,
+      fit=(title)(mem)(pos)(qry)(o_in)(decoder_box)(clshead)(boxhead)(legend), inner sep=10pt] (container) {};
+\end{pgfonlayer}
+
+\end{tikzpicture}
+\end{document}

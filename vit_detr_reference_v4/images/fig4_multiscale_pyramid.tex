@@ -32,7 +32,7 @@
 		\node[align=center, font=\sffamily\large\bfseries] (title) at (11.8, 11.1)
 		{Етап 4: Адаптація виходу неієрархічного ViT / DINOv2 для декодера детектора};
 		\node[align=center, font=\sffamily\footnotesize, text=black!75] (subtitle) at (11.8, 10.55)
-		{Порівняння одномасштабної пам'яті класичного DETR (Гілка 4.1) та багатомасштабної піраміди для деформовного декодера (Гілка 4.2)};
+		{Порівняння одномасштабної пам'яті класичного DETR (Гілка 4.1) та набору карт різних масштабів (піраміди) для деформовного декодера (Гілка 4.2; для прикладу --- 3 масштаби, у RF-DETR Base --- 1)};
 		
 		% Лівий стовпець: Енкодер
 		\node[align=center, font=\sffamily\bfseries, text=bluedark] (enc_hdr) at (2.3, 9.45)
@@ -84,7 +84,7 @@
 		
 		% Нижня панель: Гілка 4.2
 		\node[anchor=west, font=\sffamily\bfseries, text=tealborder] (h42) at (5.35, 6.7)
-		{Гілка 4.2. Збір піраміди ознак для деформовного декодера (Deformable DETR / LW-DETR / RF-DETR)};
+		{Гілка 4.2. Збір карт ознак для деформовного декодера (Deformable DETR / LW-DETR / RF-DETR)};
 		
 		% Стовпець 1: 2D-сітки U^(1)..U^(4)
 		\node[tbox, minimum width=4.1cm, minimum height=0.92cm, font=\sffamily\footnotesize] (u1) at (7.4, 5.7)
@@ -137,13 +137,13 @@
 		
 		% Нижній підсумковий блок
 		\node[tbox, minimum width=17.4cm, minimum height=1.0cm, font=\sffamily\footnotesize] (dec_in) at (14.1, 0.45)
-		{\textbf{Вхід деформовного декодера (Етап 5.3):} піраміда $\{\mathbf{F}^{(s)}\}_{s=1}^{N_{\text{lvl}}} + \mathbf{e}_{\text{lvl}}^{(s)}$ та опорні координати $\hat{\mathbf{p}}^{(0)} \in (0,1)^{M \times 2}$ (або $\hat{\mathbf{b}}^{(0)}$)\\
+		{\textbf{Вхід деформовного декодера (Етап 5, деформовна увага):} карти $\{\mathbf{F}^{(s)}\}_{s=1}^{N_{\text{lvl}}} + \mathbf{e}_{\text{lvl}}^{(s)}$ та опорні координати $\hat{\mathbf{p}}^{(0)} \in (0,1)^{M \times 2}$ (або $\hat{\mathbf{b}}^{(0)}$)\\
 			Замість матриць $M \times N$ та таблиці $\mathbf{P}_{\text{2D}}$: білінійна вибірка у $N_{\text{pts}}$ точках $\phi_s(\hat{\mathbf{p}}_i) + \Delta\mathbf{p}_{i,m,s,k}$};
 		
 		% Стрілки від карт піраміди до входу декодера
 		\draw[tline, rounded corners=3pt] (f1.east) -- ++(0.3,0) |- (dec_in.east);
-		\draw[tline, rounded corners=3pt] (f2.east) -- ++(0.3,0);
-		\draw[tline, rounded corners=3pt] (f3.east) -- ++(0.3,0);
+		\draw[tline, -, rounded corners=3pt] (f2.east) -- ++(0.3,0);
+		\draw[tline, -, rounded corners=3pt] (f3.east) -- ++(0.3,0);
 		
 		\begin{pgfonlayer}{background}
 			\node[rectangle, rounded corners=8pt, draw=tealborder, fill=tealbg, thick,
