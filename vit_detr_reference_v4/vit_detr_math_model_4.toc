@@ -18,15 +18,16 @@
 \contentsline {subsection}{\numberline {2.7}Етап 5. Декодер детектора --- слоти шукають об'єкти (Object Queries \& Attention)}{19}{subsection.2.7}%
 \contentsline {subsubsection}{\numberline {2.7.1}Що має зробити декодер і що він віддає}{19}{subsubsection.2.7.1}%
 \contentsline {subsubsection}{\numberline {2.7.2}Що в декодері навчається і навіщо кожен об'єкт}{21}{subsubsection.2.7.2}%
-\contentsline {subsubsection}{\numberline {2.7.3}Три варіанти декодера: база і два уточнення}{21}{subsubsection.2.7.3}%
-\contentsline {subsubsection}{\numberline {2.7.4}Варіант A (база): класичний DETR-декодер}{22}{subsubsection.2.7.4}%
-\contentsline {subsubsection}{\numberline {2.7.5}Варіант B (уточнення 1): деформовна перехресна увага}{24}{subsubsection.2.7.5}%
-\contentsline {subsubsection}{\numberline {2.7.6}Варіант C (уточнення 2): декодер LW-DETR та RF-DETR}{24}{subsubsection.2.7.6}%
-\contentsline {subsection}{\numberline {2.8}Етап 6. Вихідні голови передбачень (Prediction Heads)}{25}{subsection.2.8}%
-\contentsline {section}{\numberline {3}Математична модель етапу навчання: біпартитне зіставлення та функція втрат}{27}{section.3}%
-\contentsline {subsection}{\numberline {3.1}Символьні позначення етапу навчання}{27}{subsection.3.1}%
-\contentsline {subsection}{\numberline {3.2}Етап 7. Біпартитне зіставлення передбачень із розміткою (Hungarian Matching)}{28}{subsection.3.2}%
-\contentsline {subsection}{\numberline {3.3}Етап 8. Складена функція втрат множини (Focal + $L_1$ + GIoU) та оновлення ваг}{29}{subsection.3.3}%
-\contentsline {section}{\numberline {4}Довідник: схеми нормалізації та математичні функції документа}{31}{section.4}%
-\contentsline {subsection}{\numberline {4.1}Pre-Norm проти Post-Norm: формули та практичні наслідки}{31}{subsection.4.1}%
-\contentsline {subsection}{\numberline {4.2}Словник математичних функцій та операторів моделі}{31}{subsection.4.2}%
+\contentsline {subsubsection}{\numberline {2.7.3}Один шар декодера на пальцях}{21}{subsubsection.2.7.3}%
+\contentsline {subsubsection}{\numberline {2.7.4}Три варіанти декодера: база і два уточнення}{22}{subsubsection.2.7.4}%
+\contentsline {subsubsection}{\numberline {2.7.5}Варіант A (база): класичний DETR-декодер}{23}{subsubsection.2.7.5}%
+\contentsline {subsubsection}{\numberline {2.7.6}Варіант B (уточнення 1): деформовна перехресна увага}{25}{subsubsection.2.7.6}%
+\contentsline {subsubsection}{\numberline {2.7.7}Варіант C (уточнення 2): декодер LW-DETR та RF-DETR}{25}{subsubsection.2.7.7}%
+\contentsline {subsection}{\numberline {2.8}Етап 6. Вихідні голови передбачень (Prediction Heads)}{26}{subsection.2.8}%
+\contentsline {section}{\numberline {3}Математична модель етапу навчання: біпартитне зіставлення та функція втрат}{28}{section.3}%
+\contentsline {subsection}{\numberline {3.1}Символьні позначення етапу навчання}{28}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}Етап 7. Біпартитне зіставлення передбачень із розміткою (Hungarian Matching)}{29}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Етап 8. Складена функція втрат множини (Focal + $L_1$ + GIoU) та оновлення ваг}{30}{subsection.3.3}%
+\contentsline {section}{\numberline {4}Довідник: схеми нормалізації та математичні функції документа}{32}{section.4}%
+\contentsline {subsection}{\numberline {4.1}Pre-Norm проти Post-Norm: формули та практичні наслідки}{32}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}Словник математичних функцій та операторів моделі}{32}{subsection.4.2}%

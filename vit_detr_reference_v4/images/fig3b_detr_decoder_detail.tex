@@ -227,11 +227,12 @@
      {\footnotesize\color{clstext} $\hat{\mathbf{P}} \in [0, 1]^{M \times N_{\mathrm{cls}}}$}\\[4pt]
      {\scriptsize\color{muted} Focal Loss}};
 
-\node[nodebox, draw=boxborder, fill=boxbg, minimum width=3.5cm, minimum height=2.65cm]
+\node[nodebox, draw=boxborder, fill=boxbg, minimum width=4.2cm, minimum height=2.65cm]
     (boxhead) at (20.9, 9.5)
     {{\small\bfseries\color{boxtitle} Box Head}\\[4pt]
-     {\footnotesize\color{boxtext} 3-layer MLP + $\sigma$}\\[4pt]
-     {\footnotesize\color{boxtext} $\hat{\mathbf{B}} \in [0, 1]^{M \times 4}$}\\[4pt]
+     {\footnotesize\color{boxtext} 3-layer MLP $\to \boldsymbol{\Delta} \in \mathbb{R}^{M \times 4}$}\\[4pt]
+     {\footnotesize\color{boxtext} A: $\hat{\mathbf{B}} = \sigma(\boldsymbol{\Delta}) \in [0, 1]^{M \times 4}$}\\[2pt]
+     {\scriptsize\color{boxtext} B, C: $\hat{\mathbf{B}}$ from $\boldsymbol{\Delta}$ + reference}\\[4pt]
      {\scriptsize\color{muted} $L_1 + \mathrm{GIoU}$}};
 
 \draw[mainline] (bus) -- (18.3, 9.5);

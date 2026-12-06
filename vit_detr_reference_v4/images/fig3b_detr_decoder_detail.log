@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.29 (MiKTeX 26.2) (preloaded format=pdflatex 2026.5.10)  6 DEC 2026 01:52
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (MiKTeX 26.2) (preloaded format=pdflatex 2026.5.10)  6 DEC 2026 05:07
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -516,7 +516,7 @@ File: umsb.fd 2013/01/14 v3.01 AMS symbols B
 
 
 Non-PDF special ignored!
-<special> papersize=672.8638pt,524.69458pt
+<special> papersize=682.82224pt,524.69458pt
 {C:/Users/stefan/AppData/Local/MiKTeX/fonts/map/pdftex/pdftex.map}]
 (fig3b_detr_decoder_detail.aux)
  ***********
@@ -527,7 +527,7 @@ L3 programming layer <2026-03-20>
 Here is how much of TeX's memory you used:
  14661 strings out of 467690
  294844 string characters out of 5425030
- 729715 words of memory out of 5000000
+ 730787 words of memory out of 5000000
  43441 multiletter control sequences out of 15000+600000
  641685 words of font info for 91 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
@@ -550,7 +550,7 @@ fonts/cm/cmsy6.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmsy
 7.pfb><C:/Program Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmsy8.pfb><C:/Pro
 gram Files/MiKTeX/fonts/type1/public/amsfonts/cm/cmsy9.pfb><C:/Program Files/Mi
 KTeX/fonts/type1/public/amsfonts/symbols/msbm10.pfb>
-Output written on fig3b_detr_decoder_detail.pdf (1 page, 210056 bytes).
+Output written on fig3b_detr_decoder_detail.pdf (1 page, 212141 bytes).
 PDF statistics:
  114 PDF objects out of 1000 (max. 8388607)
  0 named destinations out of 1000 (max. 500000)

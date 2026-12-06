@@ -50,25 +50,28 @@
 \@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces Що декодер із головами віддає для одного кадру.}}{20}{table.7}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsubsection}{\numberline {2.7.2}Що в декодері навчається і навіщо кожен об'єкт}{21}{subsubsection.2.7.2}\protected@file@percent }
 \@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Об'єкти декодера: сенс, форма та роль.}}{21}{table.8}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.7.3}Три варіанти декодера: база і два уточнення}{21}{subsubsection.2.7.3}\protected@file@percent }
-\newlabel{sec:dec_variants}{{2.7.3}{21}{Три варіанти декодера: база і два уточнення}{subsubsection.2.7.3}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {9}{\ignorespaces Три варіанти декодера. Значення для A і B --- з оригінальних статей DETR та Deformable DETR, для C --- зі статті LW-DETR та відкритої реалізації RF-DETR.}}{22}{table.9}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.7.4}Варіант A (база): класичний DETR-декодер}{22}{subsubsection.2.7.4}\protected@file@percent }
-\newlabel{sec:dec_A}{{2.7.4}{22}{Варіант A (база): класичний DETR-декодер}{subsubsection.2.7.4}{}}
-\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.7.5}Варіант B (уточнення 1): деформовна перехресна увага}{24}{subsubsection.2.7.5}\protected@file@percent }
-\newlabel{sec:dec_B}{{2.7.5}{24}{Варіант B (уточнення 1): деформовна перехресна увага}{subsubsection.2.7.5}{}}
-\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.7.6}Варіант C (уточнення 2): декодер LW-DETR та RF-DETR}{24}{subsubsection.2.7.6}\protected@file@percent }
-\newlabel{sec:dec_C}{{2.7.6}{24}{Варіант C (уточнення 2): декодер LW-DETR та RF-DETR}{subsubsection.2.7.6}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.8}Етап 6. Вихідні голови передбачень (Prediction Heads)}{25}{subsection.2.8}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {3}Математична модель етапу навчання: біпартитне зіставлення та функція втрат}{27}{section.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Наскрізне прогнозування множини об'єктів та біпартитне зіставлення в DETR (Carion et al.): паралельні голови FFN перетворюють виходи $M$ об'єктних слотів на прогнозовані рамки та фонові слоти $\varnothing $, які зіставляються взаємно однозначно ($\hat  {\pi }$) з еталонною розміткою за допомогою угорського алгоритму (Етапи 7--8).}}{27}{figure.7}\protected@file@percent }
-\newlabel{fig:detr_bipartite}{{7}{27}{Наскрізне прогнозування множини об'єктів та біпартитне зіставлення в DETR (Carion et al.): паралельні голови FFN перетворюють виходи $M$ об'єктних слотів на прогнозовані рамки та фонові слоти $\varnothing $, які зіставляються взаємно однозначно ($\hat {\pi }$) з еталонною розміткою за допомогою угорського алгоритму (Етапи 7--8)}{figure.7}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Символьні позначення етапу навчання}{27}{subsection.3.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Етап 7. Біпартитне зіставлення передбачень із розміткою (Hungarian Matching)}{28}{subsection.3.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Етап 8. Складена функція втрат множини (Focal + $L_1$ + GIoU) та оновлення ваг}{29}{subsection.3.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {4}Довідник: схеми нормалізації та математичні функції документа}{31}{section.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Pre-Norm проти Post-Norm: формули та практичні наслідки}{31}{subsection.4.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Словник математичних функцій та операторів моделі}{31}{subsection.4.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {10}{\ignorespaces Базові шари, нормалізація, активації та тензорні операції (Етапи 1--6).}}{32}{table.10}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {11}{\ignorespaces Координатні відображення, біпартитне зіставлення та функції втрат (Етапи 4, 7--8).}}{33}{table.11}\protected@file@percent }
-\gdef \@abspage@last{33}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.7.3}Один шар декодера на пальцях}{21}{subsubsection.2.7.3}\protected@file@percent }
+\newlabel{sec:dec_layer_story}{{2.7.3}{21}{Один шар декодера на пальцях}{subsubsection.2.7.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {9}{\ignorespaces Що з чим порівнюється й що забирається на кожному кроці шару (варіант A; у B і C другий крок читає лише кілька точок, див. нижче).}}{22}{table.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.7.4}Три варіанти декодера: база і два уточнення}{22}{subsubsection.2.7.4}\protected@file@percent }
+\newlabel{sec:dec_variants}{{2.7.4}{22}{Три варіанти декодера: база і два уточнення}{subsubsection.2.7.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {10}{\ignorespaces Три варіанти декодера. Значення для A і B --- з оригінальних статей DETR та Deformable DETR, для C --- зі статті LW-DETR та відкритої реалізації RF-DETR.}}{22}{table.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.7.5}Варіант A (база): класичний DETR-декодер}{23}{subsubsection.2.7.5}\protected@file@percent }
+\newlabel{sec:dec_A}{{2.7.5}{23}{Варіант A (база): класичний DETR-декодер}{subsubsection.2.7.5}{}}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.7.6}Варіант B (уточнення 1): деформовна перехресна увага}{25}{subsubsection.2.7.6}\protected@file@percent }
+\newlabel{sec:dec_B}{{2.7.6}{25}{Варіант B (уточнення 1): деформовна перехресна увага}{subsubsection.2.7.6}{}}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.7.7}Варіант C (уточнення 2): декодер LW-DETR та RF-DETR}{25}{subsubsection.2.7.7}\protected@file@percent }
+\newlabel{sec:dec_C}{{2.7.7}{25}{Варіант C (уточнення 2): декодер LW-DETR та RF-DETR}{subsubsection.2.7.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.8}Етап 6. Вихідні голови передбачень (Prediction Heads)}{26}{subsection.2.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Математична модель етапу навчання: біпартитне зіставлення та функція втрат}{28}{section.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Наскрізне прогнозування множини об'єктів та біпартитне зіставлення в DETR (Carion et al.): паралельні голови FFN перетворюють виходи $M$ об'єктних слотів на прогнозовані рамки та фонові слоти $\varnothing $, які зіставляються взаємно однозначно ($\hat  {\pi }$) з еталонною розміткою за допомогою угорського алгоритму (Етапи 7--8).}}{28}{figure.7}\protected@file@percent }
+\newlabel{fig:detr_bipartite}{{7}{28}{Наскрізне прогнозування множини об'єктів та біпартитне зіставлення в DETR (Carion et al.): паралельні голови FFN перетворюють виходи $M$ об'єктних слотів на прогнозовані рамки та фонові слоти $\varnothing $, які зіставляються взаємно однозначно ($\hat {\pi }$) з еталонною розміткою за допомогою угорського алгоритму (Етапи 7--8)}{figure.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Символьні позначення етапу навчання}{28}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Етап 7. Біпартитне зіставлення передбачень із розміткою (Hungarian Matching)}{29}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Етап 8. Складена функція втрат множини (Focal + $L_1$ + GIoU) та оновлення ваг}{30}{subsection.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Довідник: схеми нормалізації та математичні функції документа}{32}{section.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Pre-Norm проти Post-Norm: формули та практичні наслідки}{32}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Словник математичних функцій та операторів моделі}{32}{subsection.4.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {11}{\ignorespaces Базові шари, нормалізація, активації та тензорні операції (Етапи 1--6).}}{33}{table.11}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {12}{\ignorespaces Координатні відображення, біпартитне зіставлення та функції втрат (Етапи 4, 7--8).}}{34}{table.12}\protected@file@percent }
+\gdef \@abspage@last{34}
