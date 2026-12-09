@@ -118,5 +118,5 @@
 \contentsline {paragraph}{Использует ли байесовский классификатор EM?}{51}{paragraph*.51}%
 \contentsline {paragraph}{Чем логистическая регрессия отличается от байесовского классификатора?}{51}{paragraph*.52}%
 \contentsline {paragraph}{Всегда ли ОМП лучше?}{51}{paragraph*.53}%
-\contentsline {chapter}{\numberline {A}Список обозначений}{52}{appendix.A}%
-\contentsline {chapter}{\numberline {B}Источники}{54}{appendix.B}%
+\contentsline {chapter}{\numberline {A}Список обозначений}{52}{chapter.A}%
+\contentsline {chapter}{\numberline {B}Источники}{54}{chapter.B}%
