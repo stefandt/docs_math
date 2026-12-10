@@ -1,0 +1,201 @@
+% !TeX program = pdflatex
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T2A]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english,ukrainian]{babel}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,longtable,array}
+\usepackage{enumitem}
+\usepackage[hidelinks,unicode]{hyperref}
+
+% Спільні позначення (змінювати тут, а не по тексту)
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\vx}{\bm{x}}
+\newcommand{\dx}{\delta\bm{x}}
+\newcommand{\vu}{\bm{u}}
+\newcommand{\vz}{\bm{z}}
+\newcommand{\T}{^{\mathsf{T}}}
+
+\title{State Estimation}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+% ============================================================
+\section{Про що це}
+
+Треба зрозуміти, де апарат і як він рухається, коли всі сенсори
+трохи брешуть. Те, що шукаємо (позиція, швидкість, орієнтація,
+похибки сенсорів), називається \emph{станом} (\emph{state}).
+
+IMU швидкий, але його похибка накопичується. GPS не накопичує похибку,
+але приходить рідше, шумить і може зникати. Тому беремо обидва.
+
+Фільтр крутить цикл:
+\begin{enumerate}[nosep]
+  \item \emph{predict}: рахуємо, де апарат мав би бути;
+  \item \emph{correct}: прийшов вимір, підправляємо;
+  \item чим більше довіряємо виміру, тим сильніша поправка.
+\end{enumerate}
+
+% ============================================================
+\section{Глосарій}
+
+\subsection{Базові поняття}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}p{8.0cm}@{}}
+\toprule
+Термін & Англійською & Що це \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+стан & state & числа, що описують апарат зараз \\
+оцінювання стану & state estimation & обчислення стану за неточними вимірами \\
+вимір & measurement & те, що видав сенсор \\
+сенсор (давач, датчик) & sensor & джерело вимірів \\
+шум & noise & випадкове тремтіння показів \\
+зміщення нуля & bias & сталий зсув: нерухомий гіроскоп «бачить» обертання \\
+дрейф & drift & похибка, що накопичується з часом \\
+об'єднання сенсорів & sensor fusion & кілька сенсорів разом, щоб перекрити слабкі місця \\
+числення шляху & dead reckoning & позиція лише за власним рухом; швидко «пливе» \\
+прогноз & predict & куди мав переміститися стан \\
+корекція & update, correct & уточнення прогнозу виміром \\
+нев'язка & residual, innovation & виміряне мінус очікуване \\
+номінальний стан & nominal state & основна оцінка, інтегрована з IMU \\
+стан помилки & error state & мала різниця між справжнім і номінальним станом \\
+еталон & ground truth & точна траєкторія для порівняння \\
+\end{longtable}
+\subsection{GNC, сенсори, навігація}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}p{8.0cm}@{}}
+\toprule
+Скорочення & Англійською & Що це \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+GNC & Guidance, Navigation and Control & куди летіти, де я, як туди потрапити \\
+N & Navigation & де я і як рухаюсь; тут і є state estimation \\
+G & Guidance & траєкторія та цільові значення \\
+C & Control & команди двигунам і рулям \\
+PID & Proportional--Integral--Derivative & простий поширений регулятор \\
+LQR & Linear--Quadratic Regulator & оптимальний регулятор для лінійної моделі \\
+MPC & Model Predictive Control & регулятор, що планує на кілька кроків уперед \\
+IMU & Inertial Measurement Unit & гіроскоп і акселерометр; швидкий, але дрейфує \\
+Gyro & Gyroscope & кутова швидкість \\
+Accel & Accelerometer & питома сила: прискорення разом з реакцією на гравітацію \\
+Mag & Magnetometer & компас; заважають струми й метал \\
+Baro & Barometer & висота за тиском; пливе з погодою \\
+GPS & Global Positioning System & американська супутникова навігація \\
+GNSS & Global Navigation Satellite System & усі такі системи разом \\
+РЕБ & Electronic Warfare (EW) & глушіння або підміна сигналів \\
+VO & Visual Odometry & рух за зображеннями з камери \\
+VIO & Visual-Inertial Odometry & камера плюс IMU; навігація без GNSS \\
+SLAM & Simultaneous Localization and Mapping & будувати карту й водночас знаходити себе на ній \\
+\end{longtable}
+Для старту потрібні три фільтри, у такому порядку: KF, EKF, ESKF.
+
+\subsection{Фільтри}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}p{8.0cm}@{}}
+\toprule
+Скорочення & Англійською & Що це \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+KF & Kalman Filter & для лінійних моделей \\
+EKF & Extended Kalman Filter & нелінійну модель на кожному кроці наближаємо лінійною \\
+ESKF & Error-State Kalman Filter & стан інтегруємо окремо, фільтр оцінює лише його помилку \\
+UKF & Unscented Kalman Filter & замість лінеаризації проганяє пробні точки \\
+AUKF & Augmented Unscented Kalman Filter & UKF із шумами в розширеному стані; точніший і дорожчий \\
+MSCKF & Multi-State Constraint Kalman Filter & для VIO; тримає кілька минулих положень камери \\
+CF & Complementary Filter & просте змішування швидкого й повільного сенсорів \\
+Mahony, Madgwick & прізвища авторів & легкі фільтри орієнтації для мікроконтролерів \\
+PF & Particle Filter & багато гіпотез («частинок»); дорогий \\
+факторний граф & factor graph & оптимізує одразу багато минулих станів \\
+\end{longtable}
+\subsection{Математика}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}p{8.0cm}@{}}
+\toprule
+Термін & Англійською & Що це \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+$SO(3)$ & Special Orthogonal group & усі повороти в 3D \\
+$SE(3)$ & Special Euclidean group & поворот разом зі зсувом \\
+група Лі & Lie group & гладка множина перетворень; на ній коректно рахувати малі поправки \\
+експоненційне відображення & exponential map & з малого вектора повороту робить поворот \\
+кватерніон & quaternion & 4 числа для орієнтації, без виродження кутів Ейлера \\
+коваріація & covariance & наскільки не впевнені та як похибки пов'язані \\
+PSD & Positive Semi-Definite & дисперсія в жодному напрямку не від'ємна \\
+якобіан & Jacobian & матриця частинних похідних \\
+RMSE & Root Mean Square Error & середньоквадратична похибка \\
+\end{longtable}
+\subsection{Інструменти та дані}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}p{8.0cm}@{}}
+\toprule
+Назва & Англійською & Що це \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+OpenCV & Open Source Computer Vision Library & є базовий \texttt{cv::KalmanFilter} \\
+PnP & Perspective-n-Point & положення камери за 3D-точками (\texttt{solvePnP}) \\
+Eigen & назва бібліотеки & лінійна алгебра для C++ \\
+PX4, ArduPilot & назви проєктів & відкриті автопілоти; їхні логи дають реальні дані \\
+EKF2 & модуль PX4 & штатний оцінювач стану, для порівняння \\
+ROS & Robot Operating System & фреймворк для робототехніки \\
+robot\_\allowbreak{}localization & пакет ROS & готові EKF та UKF \\
+OpenVINS & назва проєкту & відкрита реалізація VIO на MSCKF \\
+GTSAM & Georgia Tech Smoothing and Mapping & бібліотека факторних графів \\
+EuRoC MAV & European Robotics Challenge, Micro Aerial Vehicle & дані дрона: камери, IMU, еталон; GPS немає \\
+KITTI & Karlsruhe Institute of Technology and Toyota Technological Institute & дані автомобіля: камери, лідар, GPS/IMU \\
+float & floating point & числа з рухомою комою \\
+fixed-point & fixed-point arithmetic & дробові числа в цілому типі \\
+FPU & Floating-Point Unit & апаратний блок для float \\
+Cortex-M & Arm Cortex-M & мікроконтролери польотних контролерів \\
+Ada / SPARK & назви мов & SPARK: підмножина Ada з формальною перевіркою \\
+\end{longtable}
+% ============================================================
+\newpage
+\section{Позначення}
+
+Розміри: $n \ge 1$ "--- довжина вектора стану (для ESKF, Error-State
+Kalman Filter, тут $n = 15$), $m \ge 1$ "--- довжина вектора виміру,
+$l \ge 0$ "--- довжина вектора керування.
+
+\begin{longtable}{@{}l p{5.6cm} l p{4.4cm}@{}}
+\toprule
+Символ & Значення & Форма & Діапазон \\
+\midrule
+\endhead
+$\vx$   & вектор стану                       & $n \times 1$ & дійсні числа \\
+$\dx$   & помилка стану                      & $n \times 1$ & дійсні, малі за модулем \\
+$\vu$   & вхід керування                     & $l \times 1$ & дійсні числа \\
+$\vz$   & вектор виміру                      & $m \times 1$ & у межах сенсора \\
+$F$     & матриця переходу стану             & $n \times n$ & дійсні числа \\
+$B$     & матриця керування                  & $n \times l$ & дійсні числа \\
+$H$     & матриця спостереження              & $m \times n$ & дійсні числа \\
+$P$     & коваріація помилки оцінки          & $n \times n$ & симетрична, додатно напіввизначена \\
+$Q$     & коваріація шуму процесу            & $n \times n$ & симетрична, додатно напіввизначена \\
+$R$     & коваріація шуму виміру             & $m \times m$ & симетрична, додатно визначена \\
+$K$     & коефіцієнт підсилення Калмана      & $n \times m$ & дійсні числа \\
+$I$     & одинична матриця                   & $n \times n$ & елементи 0 або 1 \\
+$\Delta t$ & крок часу                       & скаляр       & $> 0$; для IMU типово $0.001$--$0.01$ с \\
+\bottomrule
+\end{longtable}
+
+% ============================================================
+% Нові розділи додавати нижче
+
+\end{document}
