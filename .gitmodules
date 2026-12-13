@@ -1,0 +1,3 @@
+[submodule "nvbg"]
+	path = nvbg
+	url = https://git.ringcentral.com/RND/nvbg.git
