@@ -1,0 +1,90 @@
+% Схема узгодження частот у системі стабілізації (TikZ-версія рисунка frequencies_diagram.jpg).
+% Потрібно в преамбулі: \usepackage{tikz}, \usetikzlibrary{arrows.meta}, \usepackage{xcolor}.
+\definecolor{fqframe}{RGB}{30,64,175}
+\definecolor{fqcolbg}{RGB}{239,246,255}
+\definecolor{fqitembg}{RGB}{255,255,255}
+\definecolor{fqitemframe}{RGB}{147,197,253}
+\definecolor{fqbadge}{RGB}{254,215,170}
+\definecolor{fqnote}{RGB}{71,85,105}
+\definecolor{fqarrow}{RGB}{217,119,6}
+\definecolor{fqstripbg}{RGB}{248,250,252}
+\newcommand{\fqbadge}[1]{\colorbox{fqbadge}{\strut\textbf{#1}}}
+\newcommand{\fqnote}[1]{{\tiny\color{fqnote}#1}}
+\begin{tikzpicture}[
+    x=1cm, y=1cm,
+    fqcol/.style={draw=fqframe, fill=fqcolbg, line width=0.8pt, rounded corners=4pt},
+    fqhead/.style={font=\footnotesize\bfseries, text=fqframe, align=center, text width=3.6cm},
+    fqsub/.style={font=\tiny, text=fqnote, align=center, text width=3.6cm},
+    fqitem/.style={draw=fqitemframe, fill=fqitembg, line width=0.6pt, rounded corners=3pt,
+                   font=\scriptsize, align=center, text width=3.3cm, inner sep=3pt,
+                   minimum height=1.9cm},
+    fqcell/.style={font=\scriptsize, align=center, text width=3.0cm},
+    fqflow/.style={-{Stealth[length=5pt]}, line width=1pt, draw=fqarrow}
+]
+
+% ---------- Колонка 1: процеси всередині IMU ----------
+\draw[fqcol] (0,0) rectangle (3.9,8.9);
+\node[fqhead] at (1.95,8.35) {1. Внутрішня частота IMU};
+\node[fqsub]  at (1.95,7.65) {Процеси в кремнієвому чипі};
+\node[fqitem] (a1) at (1.95,6.05) {\textbf{Механічні коливання MEMS}\\[2pt]
+    \fqbadge{10--30 кГц}\\[2pt] \fqnote{вібрація маси резонатора}};
+\node[fqitem] (a2) at (1.95,3.65) {\textbf{Внутрішня вибірка АЦП}\\[2pt]
+    \fqbadge{32 кГц}\\[2pt] \fqnote{оцифрування кожні $\approx 31$ мкс}};
+\node[fqitem] (a3) at (1.95,1.25) {\textbf{Апаратний фільтр (DLPF)}\\[2pt]
+    \fqbadge{1--8 кГц}\\[2pt] \fqnote{частота оновлення регістрів (ODR)}};
+\draw[fqflow] (a1.south) -- (a2.north);
+\draw[fqflow] (a2.south) -- (a3.north);
+
+% ---------- Колонка 2: зчитування та шина ----------
+\draw[fqcol] (4.25,0) rectangle (8.15,8.9);
+\node[fqhead] at (6.2,8.35) {2. Зчитування та шина передачі};
+\node[fqsub]  at (6.2,7.65) {Взаємодія IMU (Slave) та STM32 (Master)};
+\node[fqitem] (b1) at (6.2,6.05) {\textbf{Імпульс готовності DRDY}\\[2pt]
+    \fqbadge{4 кГц / 8 кГц}\\[2pt] \fqnote{апаратне переривання, IMU $\rightarrow$ STM32}};
+\node[fqitem] (b2) at (6.2,3.65) {\textbf{Тактування SPI (SCK)}\\[2pt]
+    \fqbadge{10--24 МГц}\\[2pt] \fqnote{фізична швидкість передачі бітів, STM32 $\rightarrow$ IMU}};
+\node[fqitem] (b3) at (6.2,1.25) {\textbf{Опитування через DMA}\\[2pt]
+    \fqbadge{4 кГц / 8 кГц}\\[2pt] \fqnote{транзакція 15 байтів кожні 125--250 мкс}};
+\draw[fqflow] (b1.south) -- (b2.north);
+\draw[fqflow] (b2.south) -- (b3.north);
+
+% ---------- Колонка 3: польотний контролер ----------
+\draw[fqcol] (8.5,0) rectangle (12.4,8.9);
+\node[fqhead] at (10.45,8.35) {3. Польотний контролер (MCU)};
+\node[fqsub]  at (10.45,7.65) {Обробка в мікроконтролері STM32};
+\node[fqitem] (c1) at (10.45,5.45) {\textbf{Фільтрація вібрацій}\\[2pt]
+    \fqbadge{4 кГц / 8 кГц}\\[2pt] \fqnote{RPM-фільтри та режекторні (Notch) фільтри в циклі}};
+\node[fqitem] (c2) at (10.45,2.25) {\textbf{ПІД-цикл (PID Loop Rate)}\\[2pt]
+    \fqbadge{4 кГц / 8 кГц}\\[2pt] \fqnote{125 або 250 мкс для FPV; 400 Гц -- 1 кГц для великих БПЛА}};
+\draw[fqflow] (c1.south) -- (c2.north);
+
+% ---------- Колонка 4: керування моторами ----------
+\draw[fqcol] (12.75,0) rectangle (16.65,8.9);
+\node[fqhead] at (14.7,8.35) {4. Керування моторами (ESC)};
+\node[fqsub]  at (14.7,7.65) {Видача команд на регулятори та обмотки};
+\node[fqitem] (d1) at (14.7,5.45) {\textbf{Протокол DShot (300 / 600)}\\[2pt]
+    \fqbadge{4 кГц / 8 кГц}\\[2pt] \fqnote{пакети команд кожні 125--250 мкс}};
+\node[fqitem] (d2) at (14.7,2.25) {\textbf{ШІМ-ключі ESC (PWM)}\\[2pt]
+    \fqbadge{24 / 48 / 96 кГц}\\[2pt] \fqnote{високочастотна комутація обмоток моторів}};
+\draw[fqflow] (d1.south) -- (d2.north);
+
+% ---------- Потік сигналу між колонками ----------
+\draw[fqflow] (3.9,4.45) -- (4.25,4.45);
+\draw[fqflow] (8.15,4.45) -- (8.5,4.45);
+\draw[fqflow] (12.4,4.45) -- (12.75,4.45);
+
+% ---------- Нижня смуга: часові масштаби ----------
+\draw[draw=fqframe, fill=fqstripbg, line width=0.8pt, rounded corners=4pt]
+    (0,-2.45) rectangle (16.65,-0.35);
+\node[font=\footnotesize\bfseries, text=fqframe] at (8.325,-0.75)
+    {Часові масштаби та інтервали};
+\node[fqcell] at (1.665,-1.6)  {1 такт SPI (1 біт):\\ \textbf{$\approx$ 0.05 мкс}\\ \fqnote{при 20 МГц}};
+\node[fqcell] at (4.995,-1.6)  {Транзакція 15 байтів по SPI:\\ \textbf{5--12 мкс}\\ \fqnote{при 24 та 10 МГц}};
+\node[fqcell] at (8.325,-1.6)  {Крок ПІД-циклу (8 кГц):\\ \textbf{125 мкс}};
+\node[fqcell] at (11.655,-1.6) {Крок ПІД-циклу (4 кГц):\\ \textbf{250 мкс}};
+\node[fqcell] at (14.985,-1.6) {Період оновлення DShot600:\\ \textbf{125 мкс}};
+\draw[draw=fqitemframe, line width=0.5pt] (3.33,-2.25) -- (3.33,-1.05);
+\draw[draw=fqitemframe, line width=0.5pt] (6.66,-2.25) -- (6.66,-1.05);
+\draw[draw=fqitemframe, line width=0.5pt] (9.99,-2.25) -- (9.99,-1.05);
+\draw[draw=fqitemframe, line width=0.5pt] (13.32,-2.25) -- (13.32,-1.05);
+\end{tikzpicture}

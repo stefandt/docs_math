@@ -1,0 +1,499 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T2A]{fontenc}
+\usepackage[ukrainian]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{geometry}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+
+\geometry{
+    left=20mm,
+    right=20mm,
+    top=20mm,
+    bottom=22mm
+}
+
+\definecolor{codebg}{RGB}{248,250,252}
+\definecolor{codeframe}{RGB}{203,213,225}
+\definecolor{codekw}{RGB}{29,78,216}
+\definecolor{codecomm}{RGB}{100,116,139}
+\definecolor{codestr}{RGB}{5,150,105}
+\definecolor{codetype}{RGB}{124,58,237}
+\definecolor{linkcol}{RGB}{30,64,175}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=linkcol,
+    urlcolor=linkcol,
+    pdftitle={Архітектура MEMS-датчиків орієнтації та їхня взаємодія з контролером STM32},
+    pdfauthor={Інженерний довідник}
+}
+
+\lstdefinestyle{cppstyle}{
+    language=C++,
+    backgroundcolor=\color{codebg},
+    frame=single,
+    rulecolor=\color{codeframe},
+    framesep=6pt,
+    xleftmargin=6pt,
+    xrightmargin=6pt,
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\color{codekw}\bfseries,
+    commentstyle=\color{codecomm}\itshape,
+    stringstyle=\color{codestr},
+    morekeywords={constexpr,uint8_t,uint16_t,uint32_t,int16_t,uintptr_t,size_t,alignas,nullptr,override,final},
+    numbers=left,
+    numberstyle=\tiny\color{codecomm},
+    numbersep=8pt,
+    breaklines=true,
+    showstringspaces=false,
+    tabsize=4,
+    extendedchars=true,
+    inputencoding=utf8,
+    literate={а}{{\cyra}}1 {б}{{\cyrb}}1 {в}{{\cyrv}}1 {г}{{\cyrg}}1 {ґ}{{\cyrgup}}1
+             {д}{{\cyrd}}1 {е}{{\cyre}}1 {є}{{\cyrie}}1 {ж}{{\cyrzh}}1 {з}{{\cyrz}}1
+             {и}{{\cyri}}1 {і}{{\cyrii}}1 {ї}{{\cyryi}}1 {й}{{\cyrishrt}}1 {к}{{\cyrk}}1
+             {л}{{\cyrl}}1 {м}{{\cyrm}}1 {н}{{\cyrn}}1 {о}{{\cyro}}1 {п}{{\cyrp}}1
+             {р}{{\cyrr}}1 {с}{{\cyrs}}1 {т}{{\cyrt}}1 {у}{{\cyru}}1 {ф}{{\cyrf}}1
+             {х}{{\cyrh}}1 {ц}{{\cyrc}}1 {ч}{{\cyrch}}1 {ш}{{\cyrsh}}1 {щ}{{\cyrshch}}1
+             {ь}{{\cyrsftsn}}1 {ю}{{\cyryu}}1 {я}{{\cyrya}}1
+             {А}{{\CYRA}}1 {Б}{{\CYRB}}1 {В}{{\CYRV}}1 {Г}{{\CYRG}}1 {Ґ}{{\CYRGUP}}1
+             {Д}{{\CYRD}}1 {Е}{{\CYRE}}1 {Є}{{\CYRIE}}1 {Ж}{{\CYRZH}}1 {З}{{\CYRZ}}1
+             {И}{{\CYRI}}1 {І}{{\CYRII}}1 {Ї}{{\CYRYI}}1 {Й}{{\CYRISHRT}}1 {К}{{\CYRK}}1
+             {Л}{{\CYRL}}1 {М}{{\CYRM}}1 {Н}{{\CYRN}}1 {О}{{\CYRO}}1 {П}{{\CYRP}}1
+             {Р}{{\CYRR}}1 {С}{{\CYRS}}1 {Т}{{\CYRT}}1 {У}{{\CYRU}}1 {Ф}{{\CYRF}}1
+             {Х}{{\CYRH}}1 {Ц}{{\CYRC}}1 {Ч}{{\CYRCH}}1 {Ш}{{\CYRSH}}1 {Щ}{{\CYRSHCH}}1
+             {Ь}{{\CYRSFTSN}}1 {Ю}{{\CYRYU}}1 {Я}{{\CYRYA}}1 {°}{{\textdegree}}1 {±}{{\ensuremath{\pm}}}1 {—}{{---}}1 {–}{{--}}1 {×}{{\ensuremath{\times}}}1 {≤}{{\ensuremath{\le}}}1 {≥}{{\ensuremath{\ge}}}1 {→}{{\ensuremath{\rightarrow}}}1 {←}{{\ensuremath{\leftarrow}}}1 {’}{{'}}1 {«}{{<<}}1 {»}{{>>}}1
+}
+
+\title{\textbf{Архітектура MEMS-датчиків орієнтації та їхня апаратна взаємодія з польотним контролером STM32}}
+\author{Технічний огляд: будова IMU, протокол SPI+DMA, частоти та реалізація на C++}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+У документі систематизовано фізичні принципи роботи мікроелектромеханічних інерціальних датчиків (MEMS-гіроскопів та акселерометрів), що застосовуються у безпілотних літальних апаратах, а також архітектуру їхнього цифрового сполучення з мікроконтролерами STM32. Детально розглянуто формування вихідних пакетів даних, узгодження частот у контурі стабілізації, роботу контролера прямого доступу до пам'яті (DMA), маршрутизацію переривань через NVIC та наведено практичну реалізацію драйвера мовою C++.
+\end{abstract}
+
+\tableofcontents
+\vspace{1em}
+
+\section{Загальна архітектура інерціального вимірювального модуля (IMU)}
+
+У сучасних безпілотних літальних апаратах замість класичних механічних роторних гіроскопів використовують комбіновані мікроелектромеханічні інерціальні модулі (\textbf{IMU} --- \textit{Inertial Measurement Unit}). В одному герметичному кремнієвому корпусі розміром у кілька міліметрів такий чип поєднує:
+\begin{itemize}
+    \item \textbf{триосьовий MEMS-гіроскоп} для вимірювання кутової швидкості обертання навколо осей крену (\textit{Roll}), тангажу (\textit{Pitch}) та рискання (\textit{Yaw});
+    \item \textbf{триосьовий MEMS-акселерометр} для вимірювання лінійного власного прискорення вздовж ортогональних осей $X$, $Y$, $Z$;
+    \item \textbf{вбудований датчик температури кристала}, показання якого необхідні прошивці для компенсації температурного дрейфу нуля гіроскопа;
+    \item \textbf{спеціалізований контролер обробки сигналів (ASIC)} із підсилювачами заряду, апаратними фільтрами та 16-бітним (у новітніх моделей --- 20-бітним) аналого-цифровим перетворювачем (АЦП), який записує готові результати у внутрішні регістри пам'яті.
+\end{itemize}
+
+Така інтеграція дозволяє польотному контролеру за одну високошвидкісну цифрову транзакцію отримувати повний зріз динамічного стану апарата.
+
+\section{Внутрішня будова та фізичні принципи роботи датчиків}
+
+\subsection{Мікроелектромеханічний (MEMS) гіроскоп}
+
+Робота MEMS-гіроскопа ґрунтується не на збереженні моменту імпульсу масивного маховика, а на виникненні сили Коріоліса у вібруючій мікромеханічній структурі.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{images/mems_gyroscope.png}
+    \caption{Внутрішня будова та принцип дії ємнісного MEMS-гіроскопа}
+    \label{fig:mems_gyro}
+\end{figure}
+
+Усередині кремнієвого кристала методом фотолітографії сформовано рухому мікромеханічну систему (рис.~\ref{fig:mems_gyro}):
+\begin{enumerate}
+    \item \textbf{Первинна вібрація резонатора.} Кремнієва резонуюча маса $m$ підвішена на гнучких мікропружинах до нерухомих якорів підкладки. Електростатичний гребінчастий привід, на який подається змінна напруга, безперервно розгойдує масу вздовж первинної осі зі швидкістю $\vec{v}$ на високій резонансній частоті (зазвичай $10\text{--}30\text{ кГц}$). Поки дрон рухається поступально без обертання, коливання залишаються строго у цій площині.
+    \item \textbf{Поява сили Коріоліса.} Щойно корпус апарата починає обертатися з кутовою швидкістю $\vec{\omega}$, на вібруючу масу діє сила Коріоліса:
+    \begin{equation}
+        \vec{F}_c = -2m(\vec{\omega} \times \vec{v}),
+    \end{equation}
+    яка зміщує резонатор у напрямку, перпендикулярному як до осі первинних коливань, так і до осі обертання.
+    \item \textbf{Ємнісне зчитування та оцифрування.} Бічне відхилення змінює зазор між рухомими електродами маси та нерухомими обкладками диференціальних конденсаторів $C_1$ і $C_2$. Зміна ємності становить частки фемтофарада ($10^{-15}\text{ Ф}$). Вбудована схема ASIC перетворює цю різницю на напругу, виділяє корисну амплітуду синхронним детектором і оцифровує її в ціле знакове число (\texttt{int16\_t}) у сирих одиницях АЦП (\textbf{LSB}).
+\end{enumerate}
+
+Для переведення сирого коду АЦП у фізичну кутову швидкість ($^\circ/\text{с}$) прошивка ділить отримане ціле число на масштабний коефіцієнт чутливості (\textit{Sensitivity}), що визначається обраним при ініціалізації діапазоном вимірювань (табл.~\ref{tab:gyro_scale}).
+
+\begin{table}[H]
+    \centering
+    \caption{Масштабні коефіцієнти чутливості 16-бітного MEMS-гіроскопа}
+    \label{tab:gyro_scale}
+    \begin{tabular}{lccc}
+        \toprule
+        \textbf{Діапазон вимірювань} & \textbf{Чутливість (Sensitivity)} & \textbf{Крок 1 LSB} & \textbf{Приклад: код \texttt{1640}} \\
+        \midrule
+        $\pm 250\,^\circ/\text{с}$ & $131.0\text{ LSB} / (^\circ/\text{с})$ & $0.0076\,^\circ/\text{с}$ & $1640 / 131.0 \approx 12.52\,^\circ/\text{с}$ \\
+        $\pm 500\,^\circ/\text{с}$ & $65.5\text{ LSB} / (^\circ/\text{с})$ & $0.0153\,^\circ/\text{с}$ & $1640 / 65.5 \approx 25.04\,^\circ/\text{с}$ \\
+        $\pm 1000\,^\circ/\text{с}$ & $32.8\text{ LSB} / (^\circ/\text{с})$ & $0.0305\,^\circ/\text{с}$ & $1640 / 32.8 = 50.00\,^\circ/\text{с}$ \\
+        \textbf{$\pm 2000\,^\circ/\text{с}$} \textit{(стандарт БПЛА)} & \textbf{$16.4\text{ LSB} / (^\circ/\text{с})$} & \textbf{$0.0610\,^\circ/\text{с}$} & \textbf{$1640 / 16.4 = 100.00\,^\circ/\text{с}$} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Максимальний діапазон $\pm 2000\,^\circ/\text{с}$ є стандартом для безпілотників, оскільки запобігає насиченню датчика під час різких акробатичних маневрів або поривів вітру.
+
+\subsection{Ємнісний MEMS-акселерометр}
+
+На відміну від гіроскопа, в акселерометрі рухома інерційна маса не має примусового приводу вібрації і зміщується виключно під дією інерційних сил та сили реакції опори (рис.~\ref{fig:mems_accel}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{images/mems_accelerometer.png}
+    \caption{Принцип роботи ємнісного MEMS-акселерометра}
+    \label{fig:mems_accel}
+\end{figure}
+
+Під час розгону, гальмування або нахилу рами дрон прискорюється, інерційна маса $m$ деформує пружні кремнієві підвіси $k$, наближаючи рухомі гребінчасті електроди до одних нерухомих пластин ($C_1$) та віддаляючи від протилежних ($C_2$). Диференціальна зміна ємності оцифровується АЦП у формат \texttt{int16\_t}. Перерахунок сирих одиниць LSB у фізичне прискорення в одиницях $g$ ($1g \approx 9.81\text{ м/с}^2$) здійснюється за табл.~\ref{tab:accel_scale}.
+
+\begin{table}[H]
+    \centering
+    \caption{Масштабні коефіцієнти чутливості 16-бітного MEMS-акселерометра}
+    \label{tab:accel_scale}
+    \begin{tabular}{lccc}
+        \toprule
+        \textbf{Діапазон вимірювань} & \textbf{Чутливість (Sensitivity)} & \textbf{Крок 1 LSB} & \textbf{Приклад: код \texttt{2048}} \\
+        \midrule
+        $\pm 2g$ & $16384\text{ LSB}/g$ & $0.000061\,g$ & $2048 / 16384 = 0.125\,g$ \\
+        $\pm 4g$ & $8192\text{ LSB}/g$ & $0.000122\,g$ & $2048 / 8192 = 0.250\,g$ \\
+        $\pm 8g$ & $4096\text{ LSB}/g$ & $0.000244\,g$ & $2048 / 4096 = 0.500\,g$ \\
+        \textbf{$\pm 16g$} \textit{(стандарт БПЛА)} & \textbf{$2048\text{ LSB}/g$} & \textbf{$0.000488\,g$} & \textbf{$2048 / 2048 = 1.000\,g$} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Принциповою фізичною особливістю акселерометра є те, що він вимірює не координатне прискорення відносно поверхні Землі, а \textbf{власне прискорення} (\textit{Specific Force}) --- силу пружної реакції підвісів, яка утримує інерційну масу:
+\begin{itemize}
+    \item коли дрон нерухомо стоїть на горизонтальній поверхні, по осях $X$ та $Y$ датчик видає $0g$, а по вертикальній осі $Z$ --- приблизно $+1g$ (код близько \texttt{+2048} для шкали $\pm 16g$), оскільки пружини протидіють силі тяжіння;
+    \item у стані вільного падіння корпус чипа та внутрішня інерційна маса рухаються з однаковим прискоренням вільного падіння, пружини не деформуються, і всі три канали передають $0g$.
+\end{itemize}
+
+У системі навігації гіроскоп та акселерометр взаємно доповнюють один одного: гіроскоп миттєво відстежує швидкі кутові маневри, але через інтегрування шумів накопичує повільний дрейф нуля, який фільтри орієнтації (Маджвіка, Махоні або Калмана) постійно коригують за напрямком вектора гравітації $1g$ від акселерометра.
+
+\subsection{Внутрішня цифрова фільтрація та буфер FIFO}
+
+Сучасні IMU оцифровують аналоговий сигнал на високій внутрішній частоті (наприклад, $32\text{ кГц}$ у чипів серії ICM-42688-P), яка часто перевищує частоту опитування з боку польотного контролера ($4\text{ кГц}$ або $8\text{ кГц}$). Якщо між двома опитуваннями процесора датчик виконав кілька внутрішніх вибірок (наприклад, три виміри поспіль), подальша доля проміжних значень залежить від конфігурації пам'яті чипа (табл.~\ref{tab:fifo_modes}):
+\begin{itemize}
+    \item \textbf{Читання вихідних регістрів з увімкненим цифровим фільтром нижніх частот (DLPF).} У штатному режимі стабілізації контролер читає фіксовані вихідні регістри, які зберігають один поточний зріз. Проте перші два виміри не зникають безслідно: вбудований сигнальний процесор чипа пропускає всі вибірки через цифровий фільтр (БІХ-фільтр або дециматор), тому під час запиту контролер отримує третє значення, уже згладжене з урахуванням попередніх двох. Апаратна логіка чипа також блокує оновлення регістрів під час активної SPI-транзакції, щоб старший і молодший байти числа \texttt{int16\_t} гарантовано належали одному виміру.
+    \item \textbf{Читання вихідних регістрів без фільтрації.} Якщо DLPF вимкнено, кожен новий замір просто перезаписує попередній у регістрі. Це призводить до ефекту накладання частот (\textit{аліасингу}), коли високочастотні вібрації пропелерів маскуються під низькочастотні коливання рами та викликають перегрів двигунів через паразитну роботу ПІД-регулятора.
+    \item \textbf{Робота через кільцевий буфер FIFO.} Вбудована пам'ять FIFO (обсягом $1\text{--}4\text{ КБ}$) зберігає кожен замір як окремий елемент черги. Прочитавши спочатку лічильник накопичених байтів (\texttt{FIFO\_COUNT}), процесор може однією транзакцією забрати всі накопичені вибірки у хронологічному порядку без жодних втрат. Такий режим застосовують для запису польотних логів або електронної стабілізації відео.
+\end{itemize}
+
+\begin{table}[H]
+    \centering
+    \caption{Поведінка IMU при кількох внутрішніх вибірках за один інтервал опитування}
+    \label{tab:fifo_modes}
+    \begin{tabularx}{\textwidth}{lXXX}
+        \toprule
+        \textbf{Режим роботи чипа} & \textbf{Результат 1 транзакції} & \textbf{Доля проміжних вибірок} & \textbf{Застосування} \\
+        \midrule
+        Регістри + внутрішній DLPF & Останнє (згладжене) значення & Враховані у формулі цифрової фільтрації & Стандарт для контуру стабілізації FPV \\
+        Регістри без фільтрації & Останнє (сире) значення & Перезаписані та втрачені & Небезпека аліасингу та перегріву моторів \\
+        Буфер FIFO (повне читання) & Повний масив вибірок ($1, 2, 3\dots$) & Збережені у хронологічній черзі & Логування, постобробка відео, енергоощадні режими \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Апаратна взаємодія датчика з польотним контролером}
+
+\subsection{Фізичний інтерфейс та ініціатива обміну}
+
+Для обміну даними між IMU та мікроконтролером STM32 у дронах використовується синхронна повнодуплексна шина \textbf{SPI} (\textit{Serial Peripheral Interface}) на тактовій частоті $10\text{--}24\text{ МГц}$ (повільніша шина I2C до $400\text{ кГц}\text{--}1\text{ МГц}$ залишається лише для барометрів і магнітометрів). На шині SPI польотний контролер завжди виступає ведучим пристроєм (\textbf{Master}), а датчик --- веденим (\textbf{Slave}). Сам чип IMU не може самостійно ініціювати передачу байтів, оскільки тактовий сигнал \texttt{SCK} генерує виключно мікроконтролер.
+
+Залежно від архітектури плати та прошивки застосовують два способи визначення моменту початку транзакції (табл.~\ref{tab:sync_modes}):
+\begin{enumerate}
+    \item \textbf{Синхронізація за апаратним сигналом готовності \texttt{DRDY} (основний стандарт).} Усередині IMU працює власний тактовий генератор. Щойно АЦП завершує вимір і оновлює вихідні регістри, датчик змінює логічний рівень на окремому виводі \texttt{DRDY} (\texttt{INT}), підключеному до лінії зовнішнього переривання (\texttt{EXTI}) мікроконтролера. Обробник \texttt{EXTI} миттєво запускає контролер прямого доступу до пам'яті (DMA), який вичитує пакет по SPI. Такий підхід повністю усуває розбіжність частот двох фізично незалежних кварців (навіть якщо обидва налаштовані на $8000\text{ Гц}$, реальні частоти відрізняються на одиниці герц) і гарантує жорсткий зв'язок: один новий замір датчика відповідає рівно одному зчитуванню.
+    \item \textbf{Опитування за внутрішнім таймером MCU (\textit{Polling}).} Апаратний таймер усередині STM32 відраховує фіксовані інтервали часу (наприклад, $125\text{ мкс}$ для $8\text{ кГц}$) і самостійно запускає SPI-запит. Цей режим застосовують, якщо на компактній платі не розведено доріжку \texttt{DRDY}, якщо встановлено два несинхронізовані гіроскопи одночасно (\textit{Dual-Gyro}) або в архітектурах із фіксованим планувальником реального часу (наприклад, ArduPilot).
+\end{enumerate}
+
+\begin{table}[H]
+    \centering
+    \caption{Порівняння методів запуску опитування IMU}
+    \label{tab:sync_modes}
+    \begin{tabularx}{\textwidth}{lXX}
+        \toprule
+        \textbf{Критерій} & \textbf{За перериванням \texttt{DRDY} (стандарт)} & \textbf{За таймером MCU (Polling)} \\
+        \midrule
+        Хто задає момент зчитування & Сам гіроскоп імпульсом на пін \texttt{DRDY}/\texttt{INT} & Внутрішній апаратний таймер мікроконтролера \\
+        Хто керує шиною SPI & Мікроконтролер (Master генерує \texttt{SCK}) & Мікроконтролер (Master генерує \texttt{SCK}) \\
+        Синхронність вибірок & Точна: кожен замір читається рівно 1 раз & Можливі періодичні дублі або пропуски вибірок \\
+        Апаратні вимоги & Потрібна окрема лінія переривання \texttt{DRDY} & Достатньо лише 4 ліній SPI (\texttt{CS}, \texttt{SCK}, \texttt{MOSI}, \texttt{MISO}) \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsection{Узгодження частот у контурі стабілізації}
+
+Ефективна стабілізація БПЛА вимагає узгодження часових масштабів на всіх етапах проходження сигналу від кремнієвого резонатора до силових ключів регуляторів моторів (рис.~\ref{fig:frequencies}):
+\begin{itemize}
+    \item \textbf{Всередині IMU:} механічні коливання резонатора відбуваються на частоті $10\text{--}30\text{ кГц}$, внутрішня вибірка АЦП працює на частоті до $32\text{ кГц}$ (інтервал $\approx 31\text{ мкс}$), а вихідні регістри (ODR) оновлюються на частоті $1\text{--}8\text{ кГц}$ (причому акселерометр зазвичай оновлюється на $1\text{ кГц}$, тому при опитуванні на $8\text{ кГц}$ його значення повторюються до чергового циклу оновлення).
+    \item \textbf{На шині SPI:} передача бітів відбувається на частоті $10\text{--}24\text{ МГц}$ ($\approx 0.05\text{ мкс}$ на біт при $20\text{ МГц}$), завдяки чому пакет із 14--15 байтів зчитується за $7\text{--}12\text{ мкс}$.
+    \item \textbf{У польотному контролері та ESC:} основний цикл фільтрації вібрацій (RPM-фільтри, динамічні режекторні фільтри) та розрахунку ПІД-регулятора виконується з частотою $4\text{ кГц}$ або $8\text{ кГц}$ (крок $125\text{--}250\text{ мкс}$) для маневрених FPV-дронів і $400\text{ Гц}\text{--}1\text{ кГц}$ для важких вантажних чи картографічних платформ. З такою самою частотою пакети керування передаються на регулятори обертів (ESC) за цифровим протоколом DShot300/600, де ШІМ-ключі комутують обмотки двигунів на частоті $24\text{--}96\text{ кГц}$.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{images/frequencies_diagram.jpg}
+    \caption{Узгодження частот та часових інтервалів у системі стабілізації безпілотника}
+    \label{fig:frequencies}
+\end{figure}
+
+\section{Протокол обміну, робота DMA та маршрутизація переривань}
+
+\subsection{Структура 15-байтної транзакції та розкладка буфера в RAM}
+
+Оскільки інтерфейс SPI є повнодуплексним (за кожен такт \texttt{SCK} один біт передається по лінії \texttt{MOSI} і одночасно один біт приймається по лінії \texttt{MISO}), мікроконтролер не може зчитати дані без попередньої передачі адреси стартового регістра. Через це для отримання \textbf{14 байтів} корисних вимірювань виконується пакетна транзакція довжиною \textbf{15 байтів} (рис.~\ref{fig:dma_regs}):
+\begin{enumerate}
+    \item \textbf{Нульовий байт (\texttt{Байт 0}).} Після переведення лінії вибору чипа \texttt{CS} у низький рівень (\texttt{0}) контролер передає по \texttt{MOSI} адресу першого регістра даних із встановленим старшим бітом читання (наприклад, \texttt{0x3B | 0x80 = 0xBB} для стандартної карти регістрів MPU/ICM). Одночасно по \texttt{MISO} приймається сміттєвий байт \texttt{rx\_buf[0]}, який прошивка ігнорує.
+    \item \textbf{Байти \texttt{1..14} та подвійний автоінкремент.} Далі передавач надсилає 14 нульових байтів (\texttt{0x00}) виключно для генерації тактових імпульсів \texttt{SCK}. Поки лінія \texttt{CS} утримується в нулі, усередині чипа IMU після кожних 8 тактів відбувається автоматичний інкремент внутрішньої адреси регістра (\texttt{0x3B} $\to$ \texttt{0x3C} $\to \dots \to$ \texttt{0x48}), а всередині STM32 контролер DMA збільшує вказівник пам'яті в RAM, послідовно заповнюючи масив \texttt{rx\_buf[1..14]} (табл.~\ref{tab:rx_layout}).
+\end{enumerate}
+
+\begin{table}[H]
+    \centering
+    \caption{Розкладка приймального буфера \texttt{rx\_buf[15]} в оперативній пам'яті STM32}
+    \label{tab:rx_layout}
+    \begin{tabular}{lll}
+        \toprule
+        \textbf{Індекс у масиві RAM} & \textbf{Вміст комірки} & \textbf{Формат даних} \\
+        \midrule
+        \texttt{rx\_buf[0]} & Сміттєвий байт (фаза передачі адреси регістра) & Ігнорується прошивкою \\
+        \texttt{rx\_buf[1..2]} & Лінійне прискорення по осі $X$ (\texttt{ACCEL\_XOUT\_H/L}) & \texttt{int16\_t} (Big-Endian) \\
+        \texttt{rx\_buf[3..4]} & Лінійне прискорення по осі $Y$ (\texttt{ACCEL\_YOUT\_H/L}) & \texttt{int16\_t} (Big-Endian) \\
+        \texttt{rx\_buf[5..6]} & Лінійне прискорення по осі $Z$ (\texttt{ACCEL\_ZOUT\_H/L}) & \texttt{int16\_t} (Big-Endian) \\
+        \texttt{rx\_buf[7..8]} & Температура кристала (\texttt{TEMP\_OUT\_H/L}) & \texttt{int16\_t} (Big-Endian) \\
+        \texttt{rx\_buf[9..10]} & Кутова швидкість крену (\texttt{GYRO\_XOUT\_H/L}) & \texttt{int16\_t} (Big-Endian) \\
+        \texttt{rx\_buf[11..12]} & Кутова швидкість тангажу (\texttt{GYRO\_YOUT\_H/L}) & \texttt{int16\_t} (Big-Endian) \\
+        \texttt{rx\_buf[13..14]} & Кутова швидкість рискання (\texttt{GYRO\_ZOUT\_H/L}) & \texttt{int16\_t} (Big-Endian) \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Слід зауважити, що деякі датчики (зокрема Bosch BMI270) за специфікацією SPI потребують одного додаткового порожнього байта затримки (\textit{dummy byte}) після байта адреси; у такому разі довжина DMA-транзакції становить 16 байтів ($2$ службових та $14$ інформаційних).
+
+\subsection{Робота контролера DMA та біта керування \texttt{DMA\_SxCR\_EN}}
+
+Щоб не навантажувати обчислювальне ядро процесора побайтовим обслуговуванням SPI, обмін виконується через два потоки контролера DMA (наприклад, \texttt{DMA2\_Stream0} для прийому \texttt{RX} та \texttt{DMA2\_Stream3} для передачі \texttt{TX}):
+\begin{itemize}
+    \item у регістр адреси периферії \texttt{DMA\_SxPAR} записується фіксована адреса регістра даних модуля SPI (\texttt{\&SPI1->DR}), без інкременту;
+    \item у регістр адреси пам'яті \texttt{DMA\_SxM0AR} записується базова адреса буфера в RAM (\texttt{\&rx\_buf[0]} або \texttt{\&tx\_buf[0]}) з увімкненим бітом автоінкременту пам'яті \texttt{DMA\_SxCR\_MINC};
+    \item у лічильник транзакцій \texttt{DMA\_SxNDTR} заноситься кількість байтів (\texttt{15}).
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/dma_registers.png}
+    \caption{Схема пересилання пакета даних між регістром \texttt{SPI1->DR} та буфером RAM через контролер DMA2}
+    \label{fig:dma_regs}
+\end{figure}
+
+Запуск та зупинка кожного потоку контролюються нульовим бітом регістра конфігурації --- \textbf{\texttt{DMA\_SxCR\_EN}} (\textit{Stream Enable}, маска \texttt{0x00000001}). Під час роботи з цим бітом необхідно враховувати три апаратні правила:
+\begin{enumerate}
+    \item \textbf{Блокування модифікації налаштувань.} Поки \texttt{DMA\_SxCR\_EN == 1}, регістри адрес (\texttt{PAR}, \texttt{M0AR}), лічильник \texttt{NDTR} та більшість бітів конфігурації \texttt{CR} апаратно захищені від запису. При примусовій зупинці потоку скидання біта \texttt{EN} відбувається не миттєво, а після завершення поточної транзакції на шині AHB, тому в коді очікують фактичного обнулення біта циклом \texttt{while (DMA2\_Stream0->CR \& DMA\_SxCR\_EN) \{\}}.
+    \item \textbf{Автоматичне вимкнення та блокування нескинутими прапорцями.} У стандартному одноразовому режимі (\textit{Normal mode}), коли лічильник \texttt{NDTR} доходить до нуля, контролер DMA сам скидає біт \texttt{DMA\_SxCR\_EN} у \texttt{0}. Однак повторно встановити \texttt{EN = 1} неможливо, доки у регістрі статусу (\texttt{LISR}/\texttt{HISR}) не очищено прапорці завершення (\texttt{TCIF}) або помилок через регістр \texttt{LIFCR}/\texttt{HIFCR}.
+    \item \textbf{Порядок запуску потоків та вибір переривання.} Спочатку вмикають приймальний потік \texttt{RX}, і лише потім передавальний \texttt{TX}, щоб уникнути втрати першого байта (\textit{Overrun}). Переривання завершення транзакції (\texttt{TCIE}) прив'язують саме до потоку \texttt{RX}, оскільки прапорець \texttt{TCIF} у каналі \texttt{TX} виставляється в момент завантаження останнього байта у зсувний регістр \texttt{SPI->DR}, коли біти ще фізично передаються по лінії, тоді як \texttt{RX TCIF} спрацьовує лише після фактичного запису останнього байта в RAM --- у цей момент безпечно піднімати лінію \texttt{CS}.
+\end{enumerate}
+
+На мікроконтролерах із ядром Cortex-M7 (STM32F7/H7) контролер DMA записує дані безпосередньо в оперативну пам'ять SRAM в обхід кешу даних процесора (\textit{D-Cache}). Щоб ядро не прочитало застарілі значення з кешу, приймальний буфер вирівнюють за розміром кеш-лінії (\texttt{alignas(32)}), а в обробнику переривання перед розпакуванням байтів викликають інвалідацію кешу \texttt{SCB\_InvalidateDCache\_by\_Addr()}.
+
+\subsection{Маршрутизація переривань NVIC та правила лінкування в C++}
+
+Коли прийом усіх 15 байтів завершено (\texttt{NDTR == 0}), контролер DMA генерує запит на переривання для контролера \textbf{NVIC} (\textit{Nested Vectored Interrupt Controller}). Обробник \texttt{DMA2\_Stream0\_IRQHandler} не реєструється викликом функції під час роботи програми --- його адреса статично розміщується на етапі компіляції в таблиці векторів переривань (секція \texttt{.isr\_vector}) на початку Flash-пам'яті мікроконтролера за адресою \texttt{0x08000000} (рис.~\ref{fig:nvic_vectors}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/nvic_vectors.png}
+    \caption{Апаратна маршрутизація переривання через NVIC та таблицю векторів \texttt{.isr\_vector}}
+    \label{fig:nvic_vectors}
+\end{figure}
+
+Апаратура NVIC оперує виключно числовим зміщенням у таблиці (для \texttt{DMA2\_Stream0} у STM32F4 це вектор IRQ~\#56, зміщення \texttt{0x00000120}), тоді як наперед визначене ім'я функції \texttt{DMA2\_Stream0\_IRQHandler} слугує символьним контрактом для лінкера:
+\begin{itemize}
+    \item у стартовому асемблерному файлі виробника (\texttt{startup\_*.s}) усі вектори оголошені зі слабким атрибутом \texttt{.weak} і спрямовані на нескінченний цикл-заглушку \texttt{Default\_Handler};
+    \item коли в проєкті визначено функцію з точним іменем \texttt{DMA2\_Stream0\_IRQHandler}, лінкер замінює слабкий символ у таблиці \texttt{.isr\_vector} на адресу реального обробника;
+    \item у програмах на C++ визначення обробника обов'язково огортають у блок \texttt{extern "C"}, щоб вимкнути декорування імен компілятором (\textit{name mangling}). Інакше лінкер не знайде збігу імен, залишить у таблиці векторів \texttt{Default\_Handler}, і мікроконтролер зависне при першому ж завершенні DMA-трансфера;
+    \item за потреби динамічної зміни обробників під час виконання програми таблицю векторів копіюють у вирівняний буфер в RAM і перемикають апаратний регістр зміщення таблиці векторів \texttt{SCB->VTOR}.
+\end{itemize}
+
+\section{Приклад реалізації драйвера опитування IMU на C++}
+
+Нижче наведено повний приклад низькорівневого драйвера на C++ (з використанням заголовків CMSIS для STM32F4/F7), у якому мікроконтролер самостійно ініціює читання датчика за перериванням апаратного таймера \texttt{TIM2}, передає пакет через зв'язку \texttt{SPI1 + DMA2} та розпаковує отримані дані після завершення прийому у \texttt{DMA2\_Stream0\_IRQHandler}.
+
+\begin{lstlisting}[style=cppstyle, caption={Драйвер асинхронного зчитування IMU по шині SPI через DMA для STM32}]
+#include <array>
+#include <cstdint>
+#include <cstddef>
+#include "stm32f4xx.h" // Або відповідний заголовок CMSIS для вашого STM32
+
+struct ImuSample {
+    float accel_g[3];   // Лінійне прискорення (X, Y, Z) у g
+    float temp_c;       // Температура кристала у °C
+    float gyro_dps[3];  // Кутова швидкість (Roll, Pitch, Yaw) у °/с
+};
+
+class ImuSpiDma {
+public:
+    static constexpr std::size_t kPacketSize = 15; // 1 байт адреси + 14 байтів даних
+    static constexpr std::uint8_t kRegAccelXoutH = 0x3B;
+    static constexpr std::uint8_t kSpiReadBit = 0x80;
+
+    // Коефіцієнти перерахунку для діапазонів ±16g та ±2000 °/с
+    static constexpr float kAccelScale = 1.0f / 2048.0f;
+    static constexpr float kGyroScale  = 1.0f / 16.4f;
+
+    void init() {
+        // Нульовий байт TX містить адресу стартового регістра з бітом читання.
+        // Решта 14 байтів залишаються 0x00 для генерації тактових імпульсів SCK.
+        tx_buf_.fill(0x00);
+        tx_buf_[0] = kRegAccelXoutH | kSpiReadBit;
+
+        cs_high();
+
+        // Зупиняємо потоки перед налаштуванням регістрів DMA
+        DMA2_Stream0->CR &= ~DMA_SxCR_EN;
+        DMA2_Stream3->CR &= ~DMA_SxCR_EN;
+        while ((DMA2_Stream0->CR & DMA_SxCR_EN) || (DMA2_Stream3->CR & DMA_SxCR_EN)) {}
+
+        // Потік прийому RX: DMA2_Stream0 (Channel 3) <- SPI1->DR
+        DMA2_Stream0->PAR  = reinterpret_cast<std::uintptr_t>(&SPI1->DR);
+        DMA2_Stream0->M0AR = reinterpret_cast<std::uintptr_t>(rx_buf_.data());
+        DMA2_Stream0->CR   = (3U << DMA_SxCR_CHSEL_Pos) | // Channel 3
+                             DMA_SxCR_MINC              | // Інкремент адреси пам'яті
+                             DMA_SxCR_PL_1              | // Високий пріоритет
+                             DMA_SxCR_TCIE;               // Переривання по завершенню прийому
+
+        // Потік передачі TX: DMA2_Stream3 (Channel 3) -> SPI1->DR
+        DMA2_Stream3->PAR  = reinterpret_cast<std::uintptr_t>(&SPI1->DR);
+        DMA2_Stream3->M0AR = reinterpret_cast<std::uintptr_t>(tx_buf_.data());
+        DMA2_Stream3->CR   = (3U << DMA_SxCR_CHSEL_Pos) | // Channel 3
+                             DMA_SxCR_DIR_0             | // Memory-to-Peripheral
+                             DMA_SxCR_MINC              | // Інкремент адреси пам'яті
+                             DMA_SxCR_PL_1;               // Високий пріоритет
+
+        NVIC_SetPriority(DMA2_Stream0_IRQn, 2);
+        NVIC_EnableIRQ(DMA2_Stream0_IRQn);
+    }
+
+    // 1. Самостійна ініціалізація читання (викликається з таймера або основного циклу)
+    bool start_transfer() {
+        if (busy_) {
+            return false; // Попередня транзакція ще не завершена
+        }
+        busy_ = true;
+
+        // Обов'язкове очищення прапорців переривань перед встановленням DMA_SxCR_EN
+        DMA2->LIFCR = DMA_LIFCR_CTCIF0 | DMA_LIFCR_CHTIF0 | DMA_LIFCR_CTEIF0 |
+                      DMA_LIFCR_CTCIF3 | DMA_LIFCR_CHTIF3 | DMA_LIFCR_CTEIF3;
+
+        // Задаємо кількість байтів для пересилання
+        DMA2_Stream0->NDTR = kPacketSize;
+        DMA2_Stream3->NDTR = kPacketSize;
+
+        cs_low(); // Початок сеансу SPI
+
+        // Спочатку вмикаємо RX потік, потім TX, і дозволяємо запити DMA у модулі SPI
+        DMA2_Stream0->CR |= DMA_SxCR_EN;
+        DMA2_Stream3->CR |= DMA_SxCR_EN;
+        SPI1->CR2 |= (SPI_CR2_RXDMAEN | SPI_CR2_TXDMAEN);
+
+        return true;
+    }
+
+    // 2. Обробка результату по завершенню трансфера (викликається з DMA2_Stream0_IRQHandler)
+    void on_dma_rx_complete() {
+        // Вимикаємо запити DMA від SPI та зупиняємо потоки
+        SPI1->CR2 &= ~(SPI_CR2_RXDMAEN | SPI_CR2_TXDMAEN);
+        DMA2_Stream0->CR &= ~DMA_SxCR_EN;
+        DMA2_Stream3->CR &= ~DMA_SxCR_EN;
+
+        cs_high(); // Завершення сеансу SPI
+
+        // Для ядер Cortex-M7 (STM32F7/H7) з увімкненим D-Cache перед читанням буфера
+        // необхідно виконати інвалідацію лінії кешу:
+        // SCB_InvalidateDCache_by_Addr(reinterpret_cast<uint32_t*>(rx_buf_.data()), kPacketSize);
+
+        // rx_buf_[0] — сміттєвий байт під час передачі адреси; корисні дані у [1..14]
+        const std::int16_t raw_ax = unpack_be16(&rx_buf_[1]);
+        const std::int16_t raw_ay = unpack_be16(&rx_buf_[3]);
+        const std::int16_t raw_az = unpack_be16(&rx_buf_[5]);
+        const std::int16_t raw_t  = unpack_be16(&rx_buf_[7]);
+        const std::int16_t raw_gx = unpack_be16(&rx_buf_[9]);
+        const std::int16_t raw_gy = unpack_be16(&rx_buf_[11]);
+        const std::int16_t raw_gz = unpack_be16(&rx_buf_[13]);
+
+        latest_sample_.accel_g[0] = static_cast<float>(raw_ax) * kAccelScale;
+        latest_sample_.accel_g[1] = static_cast<float>(raw_ay) * kAccelScale;
+        latest_sample_.accel_g[2] = static_cast<float>(raw_az) * kAccelScale;
+
+        latest_sample_.temp_c = (static_cast<float>(raw_t) / 333.87f) + 21.0f;
+
+        latest_sample_.gyro_dps[0] = static_cast<float>(raw_gx) * kGyroScale;
+        latest_sample_.gyro_dps[1] = static_cast<float>(raw_gy) * kGyroScale;
+        latest_sample_.gyro_dps[2] = static_cast<float>(raw_gz) * kGyroScale;
+
+        busy_ = false;
+        new_data_available_ = true;
+    }
+
+    bool has_new_data() const { return new_data_available_; }
+
+    ImuSample read_latest() {
+        new_data_available_ = false;
+        return latest_sample_;
+    }
+
+private:
+    static constexpr std::int16_t unpack_be16(const std::uint8_t* p) {
+        return static_cast<std::int16_t>(
+            (static_cast<std::uint16_t>(p[0]) << 8) | static_cast<std::uint16_t>(p[1])
+        );
+    }
+
+    static void cs_low()  { GPIOA->BSRR = GPIO_BSRR_BR4; } // Наприклад, лінія PA4 = CS
+    static void cs_high() { GPIOA->BSRR = GPIO_BSRR_BS4; }
+
+    // Вирівнювання по 32 байти гарантує коректну роботу з лініями кешу D-Cache у Cortex-M7
+    alignas(32) std::array<std::uint8_t, kPacketSize> tx_buf_{};
+    alignas(32) std::array<std::uint8_t, kPacketSize> rx_buf_{};
+
+    volatile bool busy_ = false;
+    volatile bool new_data_available_ = false;
+    ImuSample latest_sample_{};
+};
+
+// Глобальний екземпляр драйвера
+ImuSpiDma imu;
+
+extern "C" {
+
+// Ініціалізація опитування за апаратним таймером (наприклад, 4 кГц)
+void TIM2_IRQHandler() {
+    if (TIM2->SR & TIM_SR_UIF) {
+        TIM2->SR &= ~TIM_SR_UIF;
+        imu.start_transfer();
+    }
+}
+
+// Наперед визначений вектор переривання завершення прийому DMA2_Stream0
+void DMA2_Stream0_IRQHandler() {
+    if (DMA2->LISR & DMA_LISR_TCIF0) {
+        DMA2->LIFCR = DMA_LIFCR_CTCIF0;
+        imu.on_dma_rx_complete();
+    }
+}
+
+} // extern "C"
+\end{lstlisting}
+
+\end{document}
