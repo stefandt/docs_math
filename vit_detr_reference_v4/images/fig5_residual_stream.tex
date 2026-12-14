@@ -1,0 +1,62 @@
+\documentclass[tikz,border=6pt]{standalone}
+\usepackage[T2A]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[ukrainian]{babel}
+\usepackage{amsmath,amssymb,bm}
+\usetikzlibrary{arrows.meta,positioning,calc}
+
+% Рисунок до Етапу 2: потік залишків як спільна дошка.
+% Компіляція: pdflatex fig5_residual_stream.tex (результат: fig5_residual_stream.pdf у цій самій папці)
+
+\definecolor{streamblue}{RGB}{25,75,140}
+\definecolor{writeorange}{RGB}{217,119,6}
+\definecolor{readgray}{RGB}{71,85,105}
+
+\begin{document}
+\begin{tikzpicture}[
+	font=\sffamily\small,
+	>={Stealth[length=2.2mm]},
+	sub/.style={draw=streamblue, fill=blue!6, rounded corners=3pt, minimum width=3.4cm, minimum height=1.1cm, align=center},
+	ln/.style={draw=readgray, fill=black!5, rounded corners=2pt, minimum width=1.9cm, minimum height=0.6cm, align=center, font=\sffamily\footnotesize},
+	plus/.style={circle, draw=black, fill=white, inner sep=1pt, minimum size=0.6cm},
+	stream/.style={line width=2.4pt, draw=streamblue},
+	rd/.style={->, thick, draw=readgray},
+	wr/.style={->, thick, draw=writeorange}]
+
+	% Заголовок
+	\node[font=\sffamily\bfseries, text=streamblue] at (7.3, 1.25)
+	{Потік залишків: таблиця $(N+1) \times D$, один рядок на токен};
+
+	% Потік
+	\node (z0) at (0, 0) {$\mathbf{Z}^{(l)}$};
+	\node[plus] (p1) at (6.2, 0) {$+$};
+	\node[plus] (p2) at (12.4, 0) {$+$};
+	\node (z1) at (14.9, 0) {$\mathbf{Z}^{(l+1)}$};
+	\draw[stream] (z0) -- (p1);
+	\draw[stream] (p1) -- node[above, font=\sffamily\footnotesize] {$\mathbf{Z'}^{(l)}$} (p2);
+	\draw[stream, ->] (p2) -- (z1);
+
+	% Гілка уваги
+	\coordinate (t1) at (1.6, 0);
+	\fill[streamblue] (t1) circle (2.2pt);
+	\node[ln] (ln1) at (1.6, -1.4) {LayerNorm};
+	\node[sub] (att) at (3.9, -3.0) {\textbf{Увага (MHSA)}\\ {\footnotesize рядки обмінюються між собою}};
+	\draw[rd] (t1) -- node[left, font=\sffamily\footnotesize, text=readgray] {читає} (ln1);
+	\draw[rd] (ln1) |- (att);
+	\draw[wr] (att) -| node[pos=0.78, right, font=\sffamily\footnotesize, text=writeorange] {дописує} (p1);
+
+	% Гілка MLP
+	\coordinate (t2) at (7.8, 0);
+	\fill[streamblue] (t2) circle (2.2pt);
+	\node[ln] (ln2) at (7.8, -1.4) {LayerNorm};
+	\node[sub] (mlp) at (10.1, -3.0) {\textbf{MLP}\\ {\footnotesize кожен рядок окремо}};
+	\draw[rd] (t2) -- node[left, font=\sffamily\footnotesize, text=readgray] {читає} (ln2);
+	\draw[rd] (ln2) |- (mlp);
+	\draw[wr] (mlp) -| node[pos=0.78, right, font=\sffamily\footnotesize, text=writeorange] {дописує} (p2);
+
+	% Підписи
+	\node[font=\sffamily\footnotesize, text=black!70, align=center] at (7.3, -4.25)
+	{Один блок енкодера (Етапи 2--3). Підшар не замінює таблицю, а додає до неї поправку,\\
+	тому форма $(N+1) \times D$ однакова на вході й на виході всіх $L$ блоків.};
+\end{tikzpicture}
+\end{document}

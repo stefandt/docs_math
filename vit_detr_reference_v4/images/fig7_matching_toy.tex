@@ -1,0 +1,68 @@
+\documentclass[tikz,border=6pt]{standalone}
+\usepackage[T2A]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[ukrainian]{babel}
+\usepackage{amsmath,amssymb,bm}
+\usetikzlibrary{arrows.meta,positioning,calc}
+
+% Рисунок до Етапу 7: приклад зіставлення (3 слоти, 2 об'єкти).
+% Числа пораховано скриптом toy_examples.py (приклад D).
+% Компіляція: pdflatex fig7_matching_toy.tex
+
+\definecolor{gtgreen}{RGB}{5,150,105}
+\definecolor{slotone}{RGB}{217,119,6}
+\definecolor{slottwo}{RGB}{25,75,140}
+\definecolor{slotthree}{RGB}{100,116,139}
+
+\begin{document}
+\begin{tikzpicture}[font=\sffamily\small]
+
+	% ---------------- Ліворуч: кадр (вісь y напрямлена вниз) ----------------
+	\node[font=\sffamily\bfseries] at (3.0, 0.75) {Кадр: істинні рамки та рамки слотів};
+	\begin{scope}[x=6cm, y=-6cm]
+		\draw[black!60, fill=black!3] (0, 0) rectangle (1, 1);
+		\node[font=\sffamily\scriptsize, text=black!60, anchor=south west] at (0, 0) {$(0;\,0)$};
+		\node[font=\sffamily\scriptsize, text=black!60, anchor=north east] at (1, 1) {$(1;\,1)$};
+
+		% Істинні рамки (кути пораховано з центра, ширини та висоти)
+		\draw[gtgreen, line width=1.6pt] (0.20, 0.20) rectangle (0.40, 0.80);
+		\draw[gtgreen, line width=1.6pt] (0.45, 0.50) rectangle (0.75, 0.80);
+		\node[text=gtgreen, font=\sffamily\footnotesize, anchor=south] at (0.30, 0.20) {людина};
+		\node[text=gtgreen, font=\sffamily\footnotesize, anchor=north] at (0.60, 0.80) {собака};
+
+		% Рамки слотів
+		\draw[slotone, line width=1.1pt, dashed] (0.25, 0.30) rectangle (0.55, 0.80);
+		\draw[slottwo, line width=1.1pt, dashed] (0.18, 0.22) rectangle (0.38, 0.78);
+		\draw[slotthree, line width=1.1pt, dashed] (0.75, 0.15) rectangle (0.85, 0.25);
+		\node[text=slotone, font=\sffamily\footnotesize, anchor=south west] at (0.41, 0.30) {слот 1};
+		\node[text=slottwo, font=\sffamily\footnotesize, anchor=east] at (0.18, 0.50) {слот 2};
+		\node[text=slotthree, font=\sffamily\footnotesize, anchor=south] at (0.80, 0.15) {слот 3};
+	\end{scope}
+
+	% ---------------- Праворуч: матриця вартості ----------------
+	\begin{scope}[shift={(8.6, -1.3)},
+		cell/.style={draw=black!40, minimum width=2.3cm, minimum height=0.95cm},
+		best/.style={draw=gtgreen, line width=1.4pt, fill=gtgreen!18, minimum width=2.3cm, minimum height=0.95cm}]
+		\node[font=\sffamily\bfseries] at (3.45, 2.05) {Матриця вартості $\mathbf{C}_{\text{match}}$};
+
+		\node[text=gtgreen] at (2.3, 0.95) {людина};
+		\node[text=gtgreen] at (4.6, 0.95) {собака};
+		\node[text=slotone, anchor=east] at (1.0, 0) {слот 1};
+		\node[text=slottwo, anchor=east] at (1.0, -0.95) {слот 2};
+		\node[text=slotthree, anchor=east] at (1.0, -1.9) {слот 3};
+
+		\node[cell] at (2.3, 0) {$2{,}524$};
+		\node[best] at (4.6, 0) {$\mathbf{4{,}034}$};
+		\node[best] at (2.3, -0.95) {$\mathbf{0{,}076}$};
+		\node[cell] at (4.6, -0.95) {$6{,}878$};
+		\node[cell] at (2.3, -1.9) {$10{,}335$};
+		\node[cell] at (4.6, -1.9) {$8{,}451$};
+
+		\node[font=\sffamily\footnotesize, text=black!70, align=left, anchor=north west] at (0.0, -2.75)
+		{Оптимум: людина $\to$ слот 2, собака $\to$ слот 1,\\
+		сума $0{,}076 + 4{,}034 = 4{,}110$; слот 3 $\to \varnothing$.\\[3pt]
+		Якби слоти обирали самі, слоти 1 і 2 обидва\\
+		взяли б людину (менше число в їхніх рядках).};
+	\end{scope}
+\end{tikzpicture}
+\end{document}

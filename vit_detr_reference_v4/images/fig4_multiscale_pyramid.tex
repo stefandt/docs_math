@@ -32,7 +32,7 @@
 		\node[align=center, font=\sffamily\large\bfseries] (title) at (11.8, 11.1)
 		{Етап 4: Адаптація виходу неієрархічного ViT / DINOv2 для декодера детектора};
 		\node[align=center, font=\sffamily\footnotesize, text=black!75] (subtitle) at (11.8, 10.55)
-		{Порівняння одномасштабної пам'яті класичного DETR (Гілка 4.1) та набору карт різних масштабів (піраміди) для деформовного декодера (Гілка 4.2; для прикладу --- 3 масштаби, у RF-DETR Base --- 1)};
+		{Порівняння одномасштабної пам'яті класичного DETR (Гілка 4.1) та набору карт різних масштабів (піраміди) для деформовного декодера (Гілка 4.2; для прикладу --- 3 масштаби, у RF-DETR Base, моделі першого релізу, --- 1)};
 		
 		% Лівий стовпець: Енкодер
 		\node[align=center, font=\sffamily\bfseries, text=bluedark] (enc_hdr) at (2.3, 9.45)
@@ -88,11 +88,11 @@
 		
 		% Стовпець 1: 2D-сітки U^(1)..U^(4)
 		\node[tbox, minimum width=4.1cm, minimum height=0.92cm, font=\sffamily\footnotesize] (u1) at (7.4, 5.7)
-		{\textbf{2D-сітка $\mathbf{U}^{(1)}$} (шар $l_1$)\\$\text{LN}^{(1)} + \mathbf{S}_{\text{spatial}} \to n_H \times n_W \times D$};
+		{\textbf{2D-сітка $\mathbf{U}^{(1)}$} (шар $l_1$)\\$\text{LN}_{\text{final}} + \mathbf{S}_{\text{spatial}} \to n_H \times n_W \times D$};
 		\node[tbox, minimum width=4.1cm, minimum height=0.92cm, font=\sffamily\footnotesize] (u2) at (7.4, 4.45)
-		{\textbf{2D-сітка $\mathbf{U}^{(2)}$} (шар $l_2$)\\$\text{LN}^{(2)} + \mathbf{S}_{\text{spatial}} \to n_H \times n_W \times D$};
+		{\textbf{2D-сітка $\mathbf{U}^{(2)}$} (шар $l_2$)\\$\text{LN}_{\text{final}} + \mathbf{S}_{\text{spatial}} \to n_H \times n_W \times D$};
 		\node[tbox, minimum width=4.1cm, minimum height=0.92cm, font=\sffamily\footnotesize] (u3) at (7.4, 3.2)
-		{\textbf{2D-сітка $\mathbf{U}^{(3)}$} (шар $l_3$)\\$\text{LN}^{(3)} + \mathbf{S}_{\text{spatial}} \to n_H \times n_W \times D$};
+		{\textbf{2D-сітка $\mathbf{U}^{(3)}$} (шар $l_3$)\\$\text{LN}_{\text{final}} + \mathbf{S}_{\text{spatial}} \to n_H \times n_W \times D$};
 		\node[tbox, minimum width=4.1cm, minimum height=0.92cm, font=\sffamily\footnotesize] (u4) at (7.4, 1.95)
 		{\textbf{2D-сітка $\mathbf{U}^{(4)}$} (шар $L$)\\$\text{LN}_{\text{final}} + \mathbf{S}_{\text{spatial}} \to n_H \times n_W \times D$};
 		
