@@ -1,0 +1,20 @@
+% Згенеровано make_figures.py — не редагувати вручну
+\begin{tikzpicture}[>=stealth, line cap=round, line join=round, font=\footnotesize]
+  \node[draw, rounded corners=3pt, align=center, text width=3.3cm, inner sep=4pt, line width=0.7pt] (vec) at (0.000,0.000) {вектор повороту\\ $\omega=\theta\,\hat n\in\mathbb{R}^3$};
+  \node[draw, rounded corners=3pt, align=center, text width=3.3cm, inner sep=4pt, line width=0.7pt] (alg) at (0.000,3.600) {елемент алгебри\\ $[\omega]_\times\in\mathfrak{so}(3)$};
+  \node[draw, rounded corners=3pt, align=center, text width=3.3cm, inner sep=4pt, line width=0.7pt] (mat) at (7.200,3.600) {матриця повороту\\ $R\in SO(3)$};
+  \node[draw, rounded corners=3pt, align=center, text width=3.3cm, inner sep=4pt, line width=0.7pt] (qua) at (7.200,0.000) {одиничний кватерніон\\ $q\in S^3$};
+  \node[draw, rounded corners=3pt, align=center, text width=3.3cm, inner sep=4pt, line width=0.7pt, text width=2.7cm] (eul) at (12.900,1.800) {кути Ейлера\\ $(\alpha,\beta,\gamma)$};
+  \draw[->, line width=0.8pt] ([xshift=-5pt]vec.north) -- node[left] {$\wedge$} ([xshift=-5pt]alg.south);
+  \draw[->, line width=0.8pt] ([xshift=5pt]alg.south) -- node[right] {$\vee$} ([xshift=5pt]vec.north);
+  \draw[->, line width=0.8pt] ([yshift=5pt]alg.east) -- node[above] {$\exp$ (Родріг)} ([yshift=5pt]mat.west);
+  \draw[->, line width=0.8pt] ([yshift=-5pt]mat.west) -- node[below] {$\log$} ([yshift=-5pt]alg.east);
+  \draw[->, line width=0.8pt] ([yshift=5pt]vec.east) -- node[above] {$\exp_q$} ([yshift=5pt]qua.west);
+  \draw[->, line width=0.8pt] ([yshift=-5pt]qua.west) -- node[below] {$\log$} ([yshift=-5pt]vec.east);
+  \draw[->, line width=0.8pt] (qua.north) -- node[left, align=right] {$R(q)$\\ два в один} (mat.south);
+  \draw[->, line width=0.8pt] ([yshift=4pt]eul.west) -- node[above, sloped] {$R_zR_yR_x$} (mat.east);
+  \draw[->, line width=0.8pt] ([yshift=-4pt]eul.west) -- node[below, sloped] {$q_zq_yq_x$} (qua.east);
+  \draw[gray, dashed] (3.600,-1.300) -- (3.600,5.300);
+  \node[align=center, text=gray] at (0.000,5.000) {алгебра: векторний простір,\\ можна додавати й усереднювати};
+  \node[align=center, text=gray] at (8.900,5.000) {група: можна лише множити};
+\end{tikzpicture}

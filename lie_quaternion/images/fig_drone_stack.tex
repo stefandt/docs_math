@@ -1,0 +1,26 @@
+% Згенеровано make_figures.py — не редагувати вручну
+\begin{tikzpicture}[>=stealth, line cap=round, line join=round, font=\footnotesize]
+  \node[draw, rounded corners=3pt, align=center, text width=2.55cm, inner sep=3pt, line width=0.7pt, minimum height=1.25cm] (mis) at (0.000,3.400) {Польотне завдання\\ список команд};
+  \node[draw, rounded corners=3pt, align=center, text width=2.55cm, inner sep=3pt, line width=0.7pt, minimum height=1.25cm] (nav) at (3.450,3.400) {Навігатор\\ $\to p_d,\ \psi_d$};
+  \node[draw, rounded corners=3pt, align=center, text width=2.55cm, inner sep=3pt, line width=0.7pt, minimum height=1.25cm] (pos) at (6.900,3.400) {Регулятор позиції\\ $\to T,\ q_d$};
+  \node[draw, rounded corners=3pt, align=center, text width=2.55cm, inner sep=3pt, line width=0.7pt, minimum height=1.25cm] (att) at (10.350,3.400) {Регулятор орієнтації\\ $\to\omega_d$};
+  \node[draw, rounded corners=3pt, align=center, text width=2.55cm, inner sep=3pt, line width=0.7pt, minimum height=1.25cm] (rat) at (13.800,3.400) {Регулятор кутової швидкості\\ $\to\tau$};
+  \node[draw, rounded corners=3pt, align=center, text width=2.55cm, inner sep=3pt, line width=0.7pt, minimum height=1.25cm] (sen) at (0.000,0.000) {Датчики\\ $\to\Delta\theta,\ \Delta v$, GPS};
+  \node[draw, rounded corners=3pt, align=center, text width=2.55cm, inner sep=3pt, line width=0.7pt, minimum height=1.25cm] (est) at (3.450,0.000) {Оцінювач стану\\ $\to p,\ v,\ q,\ \omega$};
+  \node[draw, rounded corners=3pt, align=center, text width=2.55cm, inner sep=3pt, line width=0.7pt, minimum height=1.25cm] (mot) at (10.350,0.000) {Мотори\\ тяги $f_1,\dots,f_4$};
+  \node[draw, rounded corners=3pt, align=center, text width=2.55cm, inner sep=3pt, line width=0.7pt, minimum height=1.25cm] (mix) at (13.800,0.000) {Змішувач\\ $\to f_i$};
+  \draw[->, line width=0.8pt] (mis.east) -- (nav.west);
+  \draw[->, line width=0.8pt] (nav.east) -- (pos.west);
+  \draw[->, line width=0.8pt] (pos.east) -- (att.west);
+  \draw[->, line width=0.8pt] (att.east) -- (rat.west);
+  \draw[->, line width=0.8pt] (sen.east) -- (est.west);
+  \draw[->, line width=0.8pt] (rat.south) -- (mix.north);
+  \draw[->, line width=0.8pt] (mix.west) -- (mot.east);
+  \draw[blue!75!black, line width=0.8pt] (est.north) -- (3.450,1.700) -- (13.300,1.700);
+  \draw[->, blue!75!black, line width=0.8pt] (3.450,1.700) -- (3.450,2.740);
+  \draw[->, blue!75!black, line width=0.8pt] (6.400,1.700) -- (6.400,2.740);
+  \draw[->, blue!75!black, line width=0.8pt] (9.850,1.700) -- (9.850,2.740);
+  \draw[->, blue!75!black, line width=0.8pt] (13.300,1.700) -- (13.300,2.740);
+  \node[text=blue!75!black] at (8.625,1.450) {оцінки стану};
+  \draw[->, gray, dashed, line width=0.7pt] (mot.west) -- node[below] {рух апарата} (4.870,0.000);
+\end{tikzpicture}
