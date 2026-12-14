@@ -1,0 +1,11 @@
+\begin{tikzpicture}[font=\small]
+	\draw[thick,NavyBlue] (0,0) .. controls (2,1.6) and (5,1.8) .. (8,0.6) node[right] {семейство $\{p_\theta\}$};
+	\fill (3.48,3.35) circle (1.8pt) node[above left] {истинное $p_0$};
+	\fill[NavyBlue] (3.625,1.35) circle (1.8pt) node[below] {$p_{\theta^\ast}$};
+	\draw[dashed] (3.48,3.35) -- (3.625,1.35) node[midway,left] {$\min_\theta\mathrm{KL}(p_0\,\|\,p_\theta)$};
+	\fill[BrickRed] (5.1,3.6) circle (1.8pt) node[above right] {эмпирическое $\hat p$};
+	\fill[BrickRed] (4.464,1.368) circle (1.8pt) node[below right] {$p_{\hat\theta_N}$};
+	\draw[dashed,BrickRed] (5.1,3.6) -- (4.464,1.368);
+	\draw[->,gray!70!black] (4.95,3.75) to[bend right=20] node[above] {$N\to\infty$} (3.7,3.5);
+	\draw[->,gray!70!black] (4.35,1.6) to[bend right=25] (3.78,1.58);
+\end{tikzpicture}
