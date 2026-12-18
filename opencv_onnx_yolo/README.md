@@ -248,7 +248,6 @@ $$f_1 \approx \min\!\left(f,\ \frac{1}{T_c + T_p}\right), \qquad f_2 \approx \mi
 yolo_opencv_onnx/
 ├── main.py                      # Запуск детекції (камера / файл / фото / RTSP)
 ├── config/coco80.names          # 80 класів COCO
-├── docs/REVIEW.md               # Review вихідного прикладу: знахідки, перевірки, що змінено
 ├── data/
 │   ├── calib/                   # Кадри для калібрування INT8
 │   ├── eval/                    # ОКРЕМІ кадри для перевірки точності (не з calib!)
