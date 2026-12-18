@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+export-env/
+models/*.pt
+models/*.onnx
+models/*.meta.json
+data/calib/*.jpg
+data/calib/*.png
+data/samples/*.jpg
+data/samples/*.png
+data/samples/*.mp4
+output_*.jpg
+output_*.mp4
+.DS_Store

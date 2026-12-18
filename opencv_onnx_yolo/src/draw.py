@@ -1,0 +1,101 @@
+from __future__ import annotations
+
+from typing import Sequence, Tuple
+
+import cv2
+import numpy as np
+
+from .detector import Detection
+
+
+def color_for_class(class_id: int) -> Tuple[int, int, int]:
+    """Повертає контрастний BGR-колір для заданого class_id."""
+    hue = int((class_id * 37) % 180)
+    hsv = np.uint8([[[hue, 210, 235]]])
+    bgr = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)[0, 0]
+    return int(bgr[0]), int(bgr[1]), int(bgr[2])
+
+
+def draw_detections(
+    frame_bgr: np.ndarray,
+    detections: Sequence[Detection],
+    line_thickness: int = 2,
+) -> np.ndarray:
+    """Малює bounding box-и, назви класів та confidence на кадрі."""
+    canvas = frame_bgr
+    h, w = canvas.shape[:2]
+
+    for det in detections:
+        x1 = int(np.clip(round(det.x1), 0, w - 1))
+        y1 = int(np.clip(round(det.y1), 0, h - 1))
+        x2 = int(np.clip(round(det.x2), 0, w - 1))
+        y2 = int(np.clip(round(det.y2), 0, h - 1))
+
+        color = color_for_class(det.class_id)
+        cv2.rectangle(canvas, (x1, y1), (x2, y2), color, line_thickness)
+
+        label = f"{det.class_name} {det.score:.2f}"
+        font = cv2.FONT_HERSHEY_SIMPLEX
+        font_scale = 0.55
+        font_thick = 1
+        (tw, th), baseline = cv2.getTextSize(label, font, font_scale, font_thick)
+
+        y_text_top = y1 - th - baseline - 6
+        if y_text_top < 0:
+            y_text_top = y1
+            y_text_bot = min(h - 1, y1 + th + baseline + 6)
+        else:
+            y_text_bot = y1
+
+        x_text_right = min(w - 1, x1 + tw + 8)
+        cv2.rectangle(canvas, (x1, y_text_top), (x_text_right, y_text_bot), color, -1)
+
+        luminance = 0.114 * color[0] + 0.587 * color[1] + 0.299 * color[2]
+        text_color = (0, 0, 0) if luminance > 140 else (255, 255, 255)
+        cv2.putText(
+            canvas,
+            label,
+            (x1 + 4, y_text_bot - baseline - 3),
+            font,
+            font_scale,
+            text_color,
+            font_thick,
+            cv2.LINE_AA,
+        )
+    return canvas
+
+
+def draw_hud(
+    frame_bgr: np.ndarray,
+    capture_name: str,
+    detector_label: str,
+    infer_ms: float,
+    fps: float,
+    num_det: int,
+) -> np.ndarray:
+    """Додає компактну напівпрозору панель телеметрії у верхньому лівому куті."""
+    h, w = frame_bgr.shape[:2]
+    lines = [
+        f"Capture: {capture_name} | {w}x{h} | Det: {num_det}",
+        f"DNN: {detector_label}",
+        f"Infer: {infer_ms:.1f} ms | FPS: {fps:.1f}",
+    ]
+
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    font_scale = 0.5
+    thick = 1
+    pad = 8
+    line_h = 20
+
+    max_w = max(cv2.getTextSize(line, font, font_scale, thick)[0][0] for line in lines)
+    box_w = min(w - 10, max_w + pad * 2)
+    box_h = line_h * len(lines) + pad
+
+    overlay = frame_bgr.copy()
+    cv2.rectangle(overlay, (6, 6), (6 + box_w, 6 + box_h), (20, 20, 20), -1)
+    cv2.addWeighted(overlay, 0.65, frame_bgr, 0.35, 0, frame_bgr)
+
+    for i, line in enumerate(lines):
+        y = 6 + pad // 2 + (i + 1) * line_h - 4
+        cv2.putText(frame_bgr, line, (6 + pad, y), font, font_scale, (0, 255, 130), thick, cv2.LINE_AA)
+    return frame_bgr
