@@ -3,7 +3,6 @@
 Проєкт експортує **YOLOv8n** (або YOLO11n) у ONNX, квантизує в **INT8** і запускає через `cv2.dnn` вашої власної збірки **OpenCV 5.1**. Рушій `ENGINE_ORT` (вбудований ONNX Runtime) вмикається явно прапорцем `--dnn-engine ort`. Захоплення камери: `v4l2`, `ffmpeg`, `gstreamer`.
 
 
-
 ***
 
 ## Збірка OpenCV 5.1 із сирців (WSL2 ARM64, ONNX Runtime)
@@ -90,10 +89,10 @@ ls /usr/local/include/opencv5/opencv2/videoio.hpp
 
 У виводі шукайте `ONNX Runtime: YES`. Саме цей рядок, а не наявність константи `cv2.dnn.ENGINE_ORT`, показує, що ORT справді вбудовано: константа є навіть у pip-колесах без ORT.
 
-Якщо під час запуску Python з'явиться `libonnxruntime.so: cannot open shared object file`, додайте шлях до `lib` зі збірки ORT (підставте свій користувач і версію ORT):
+Якщо під час запуску Python з'явиться `libonnxruntime.so: cannot open shared object file`, додайте шлях до `lib` зі збірки ORT (версію ORT, у вас `1.25.1`, перевірте командою `ls ~/build-ort/3rdparty/onnxruntime/`):
 
 ```bash
-export LD_LIBRARY_PATH=$HOME/build-ort/3rdparty/onnxruntime/onnxruntime-linux-aarch64-<версія>/lib:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=~/build-ort/3rdparty/onnxruntime/onnxruntime-linux-aarch64-1.25.1/lib:$LD_LIBRARY_PATH
 ```
 
 ### 5. Інші пристрої (довідково)
@@ -189,7 +188,7 @@ export LD_LIBRARY_PATH=$HOME/build-ort/3rdparty/onnxruntime/onnxruntime-linux-aa
 
 ### Чому режим `MJPEG` (пропускна здатність USB)
 
-Що входить у формули (одиниці, форма, діапазон):
+Спочатку опишемо кожну величину, що входить у формули (одиниці, форма, діапазон):
 
 | Символ | Зміст | Тип / форма | Типовий діапазон |
 | :----- | :---- | :---------- | :--------------- |
@@ -248,6 +247,8 @@ $$f_1 \approx \min\!\left(f,\ \frac{1}{T_c + T_p}\right), \qquad f_2 \approx \mi
 yolo_opencv_onnx/
 ├── main.py                      # Запуск детекції (камера / файл / фото / RTSP)
 ├── config/coco80.names          # 80 класів COCO
+├── docs/REVIEW.md               # Review вихідного прикладу: знахідки, перевірки, що змінено
+├── models/                      # *.onnx та *.meta.json (створюються скриптами)
 ├── data/
 │   ├── calib/                   # Кадри для калібрування INT8
 │   ├── eval/                    # ОКРЕМІ кадри для перевірки точності (не з calib!)
@@ -380,16 +381,26 @@ python scripts/collect_calib.py --source /dev/video0 --engine v4l2 --count 40 --
 | $q_{\min}, q_{\max}$ | межі типу | цілі скаляри | `0, 255` або `−128, 127` |
 | $\hat{x}$ | відновлене значення FP32 | та сама форма | поблизу $x$ |
 
-$$q = \operatorname{clip}\!\bigl(\operatorname{round}(x / s) + z,\ q_{\min},\ q_{\max}\bigr), \qquad \hat{x} = s\,(q - z)$$
+$$q = \mathrm{clip}\!\bigl(\mathrm{round}(x / s) + z,\ q_{\min},\ q_{\max}\bigr), \qquad \hat{x} = s\,(q - z)$$
 
 Для `minmax`-калібрування масштаб $s = (x_{\max} - x_{\min}) / (q_{\max} - q_{\min})$, де $x_{\min}, x_{\max}$ — найменше й найбільше значення тензора на калібрувальних кадрах. Один викид розтягує діапазон і збільшує похибку округлення для решти значень, тому для чутливих моделей пробують `percentile` або `entropy`.
 
 **Рекомендований варіант: static INT8 (QDQ) із захистом голови.** З активованим `onnx-env`:
 
 ```bash
-python scripts/quantize_onnx.py --input models/yolov8n.onnx --output models/yolov8n_int8.onnx
+python scripts/quantize_onnx.py \
+  --input models/yolov8n.onnx \
+  --output models/yolov8n_int8.onnx \
+  --mode static \
+  --format qdq \
+  --weight-type qint8 \
+  --activation-type quint8 \
+  --calib-dir data/calib
+
 python scripts/quantize_onnx.py --input models/yolov8n.onnx --list-nodes     # які вузли лишаться у FP32
 ```
+
+Чотири прапорці `--mode static --format qdq --weight-type qint8 --activation-type quint8` збігаються зі значеннями за замовчуванням; їх залишено явними для наочності. Невказані параметри теж мають значення за замовчуванням: `--calib-method minmax`, `--protect tail`, `--max-calib 64`. `--weight-type qint8` дає симетричні ваги; `--activation-type quint8` — активації `uint8`. Чи швидший `qint8` для активацій на вашому CPU, покаже лише `benchmark.py`.
 
 Захист голови (`--protect`):
 
@@ -419,11 +430,11 @@ pip install onnxconverter-common && python scripts/quantize_onnx.py --input mode
 | Символ | Зміст | Форма | Діапазон |
 | :----- | :---- | :---- | :------- |
 | $A, B$ | два прямокутники: бокс еталона та бокс досліджуваної моделі | $[x_1, y_1, x_2, y_2]$, пікселі | $x_1 < x_2$, $y_1 < y_2$ |
-| $\operatorname{IoU}$ | перетин поділити на об'єднання | скаляр | $[0, 1]$ |
-| $TP$ | пари детекцій: той самий клас і $\operatorname{IoU} \ge 0{,}5$ | ціле | $\ge 0$ |
+| $\mathrm{IoU}$ | перетин поділити на об'єднання | скаляр | $[0, 1]$ |
+| $TP$ | пари детекцій: той самий клас і $\mathrm{IoU} \ge 0{,}5$ | ціле | $\ge 0$ |
 | $N_{ref}$, $N_{cur}$ | кількість детекцій еталона / досліджуваної моделі | цілі | $\ge 0$ |
 
-$$\operatorname{IoU}(A,B) = \frac{|A \cap B|}{|A \cup B|}, \qquad \text{recall} = \frac{TP}{N_{ref}}, \qquad \text{precision} = \frac{TP}{N_{cur}}$$
+$$\mathrm{IoU}(A,B) = \frac{|A \cap B|}{|A \cup B|}, \qquad \text{recall} = \frac{TP}{N_{ref}}, \qquad \text{precision} = \frac{TP}{N_{cur}}$$
 
 ```bash
 # опція A: рушій cv2.dnn (на вашій збірці — ENGINE_ORT)
