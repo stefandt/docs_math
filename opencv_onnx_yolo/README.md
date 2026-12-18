@@ -148,7 +148,7 @@ export LD_LIBRARY_PATH=/home/user/build-ort/3rdparty/onnxruntime/onnxruntime-lin
 
 ***
 
-### Як ми прокидали камеру у WSL2 (`usbipd`)
+### Як прокидати камеру у WSL2 (`usbipd`)
 
 1. **У Windows PowerShell** переглядаємо список USB-пристроїв (`usbipd list`) і підключаємо камеру за її `BUSID` (`1-2`) до WSL2:
 
@@ -183,7 +183,7 @@ export LD_LIBRARY_PATH=/home/user/build-ort/3rdparty/onnxruntime/onnxruntime-lin
 
 ***
 
-### Чому обрано режим `MJPEG` (пропускна здатність USB)
+### Чому режим `MJPEG` (пропускна здатність USB)
 
 Для **нестисненого** відеопотоку швидкість передачі даних $R$ (байт/с) та максимальна теоретична частота кадрів $f\_{\\max}$ на шині визначаються формулами:
 
@@ -197,10 +197,10 @@ $$R = W \\cdot H \\cdot b \\cdot f, \\qquad f\_{\\max} = \\frac{U}{W \\cdot H \\
 | `1280×720` | `55,3` | `442` | `13,3 FPS` |
 | `1920×1080` | `124,4` | `995` | `5,9 FPS` |
 
-**Чому для проєкту обрано саме `MJPEG` (`MJPG`), а не `YUYV`:**
+**Чому обрано саме `MJPEG` (`MJPG`), а не `YUYV`:**
 
 1. На роздільностях `1280×720` і `1920×1080` нестиснений `YUYV` при `30 FPS` фізично перевищує межу ізохронної передачі USB 2.0 (`24,6 МБ/с`).
-2. Навіть у режимі **`640×480`** (де `YUYV` теоретично вкладається у смугу USB 2.0: `18,4 МБ/с` проти `24,6 МБ/с`), при прокиданні через віртуалізований TCP/IP-стек **`usbipd-win` + `vhci_hcd`** цей потік дає втрату пакетів, помилки `corrupted data` і проблему, коли на екрані видно лише верхні \~10% кадру.
+2. Навіть у режимі **`640×480`** (де `YUYV` теоретично вкладається у смугу USB 2.0: `18,4 МБ/с` проти `24,6 МБ/с`), при прокиданні через віртуалізований TCP/IP-стек **`usbipd-win` + `vhci_hcd`** цей потік дає втрату пакетів, помилки `corrupted data` і проблему, коли на екрані видно лише верхні \~10-60% кадру.
 3. **`MJPEG`** стискає кожен кадр апаратно в самій камері ще до передачі по USB, різко зменшуючи трафік ціною невеликого декодування JPEG на CPU — саме це дозволило стабільно отримати **`[V4L2] /dev/video0: MJPG 640x480 @ 30.0 FPS`**.
 
 **Вплив черги й багатопотоковості (`--threaded`):** якщо отримання кадру займає $T\_c$, обробка/інференс — $T\_p$, а в черзі накопичується $n$ буферів, то однопотокова і двопотокова частоти та затримка черги оцінюються як:
@@ -217,6 +217,7 @@ $$f \_1 \\approx \\min!\\left(f,\\ \\frac{1}{T\_c + T\_p}\\right), \\qquad f\_2 
 * **Точний збіг із камерою `640×480`:** `letterbox` до `640×640` додає лише по `80 px` зверху й знизу без розмиття й інтерполяції.
 * **Проста сумісність з OpenCV DNN та INT8:** один чистий вихідний тензор `(1, 84, 8400)` без вбудованого NMS усередині графа; NMS виконується на стороні Python/OpenCV (`cv2.dnn.NMSBoxes`, class-aware).
 * За потреби можна експортувати легшу `yolo11n.pt` або точнішу `yolov8s.pt` тим самим скриптом (`--model yolo11n.pt`) — декодер підтримує їх без змін. *(Примітка: моделі Ultralytics поширюються під ліцензією AGPL-3.0.)*
+    [models](https://huggingface.co/Ultralytics/YOLOv8)
 
 ## Структура проєкту
 
@@ -450,4 +451,5 @@ python3 -m venv ~/export-env
 * OpenCV 5.1 release wiki: https://github.com/opencv/opencv/wiki/OpenCV-5.1
 * OpenCV DNN Engine Selection: https://docs.opencv.org/5.0/main\_modules/dnn\_engine\_selection.html
 * OpenCV FFmpeg detection (`detect_ffmpeg.cmake`): https://github.com/opencv/opencv/blob/4.x/modules/videoio/cmake/detect\_ffmpeg.cmake
-* FFmpeg devices documentation: https://www.ffmpeg.org/ffmpeg-devices.html
+* FFmpeg devices documentation: https://www.ffmpeg.org/ffmpeg-devices
+<br>
