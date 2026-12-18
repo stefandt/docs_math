@@ -37,8 +37,8 @@ sudo apt install -y build-essential cmake ninja-build git pkg-config \
 
 ```bash
 cd ~
-git clone --depth 1 --branch 5.1.0 [https://github.com/opencv/opencv.git](https://github.com/opencv/opencv.git) opencv-5.1
-git clone --depth 1 --branch 5.1.0 [https://github.com/opencv/opencv_contrib.git](https://github.com/opencv/opencv_contrib.git) opencv_contrib-5.1
+git clone --depth 1 --branch 5.1.0 https://github.com/opencv/opencv.git opencv-5.1
+git clone --depth 1 --branch 5.1.0 https://github.com/opencv/opencv_contrib.git opencv_contrib-5.1
 ls opencv_contrib-5.1/modules | head   # список не має бути порожнім
 ```
 
@@ -89,7 +89,7 @@ ls /usr/local/include/opencv5/opencv2/videoio.hpp
 Якщо під час запуску Python з'явиться `libonnxruntime.so: cannot open shared object file`, додайте шлях до `lib` зі збірки ORT:
 
 ```bash
-export LD_LIBRARY_PATH=/home/stepandatsko/build-ort/3rdparty/onnxruntime/onnxruntime-linux-aarch64-1.25.1/lib:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=/home/user/build-ort/3rdparty/onnxruntime/onnxruntime-linux-aarch64-1.25.1/lib:$LD_LIBRARY_PATH
 ```
 
 ### 5\. Інші пристрої \(довідково\)
@@ -248,17 +248,17 @@ yolo_opencv_onnx/
 
 ### 0\. Критичне правило: НЕ перезапишіть свій OpenCV 5\.1\!
 
-Пакет `ultralytics` тягне за собою `opencv-python` із PyPI. Якщо встановити його прямо в `/home/stepandatsko/onnx-env`, він **перезапише вашу кастомну збірку OpenCV 5.1** (із `avdevice: YES` і `ONNX Runtime 1.25.1`).
+Пакет `ultralytics` тягне за собою `opencv-python` із PyPI. Якщо встановити його прямо в `/home/user/onnx-env`, він **перезапише вашу кастомну збірку OpenCV 5.1** (із `avdevice: YES` і `ONNX Runtime 1.25.1`).
 
 Тому використовуйте **два роздільні середовища**:
 
 * **`~/export-env`** — для експорту й квантизації (`ultralytics`, `onnx`, `onnxruntime`).
-* **`/home/stepandatsko/onnx-env`** — чисте середовище для запуску OpenCV 5.1 (`ENGINE_ORT`).
+* **`/home/user/onnx-env`** — чисте середовище для запуску OpenCV 5.1 (`ENGINE_ORT`).
 
 ### 1\. Перевірте вашу збірку OpenCV 5\.1
 
 ```bash
-/home/stepandatsko/onnx-env/bin/python scripts/inspect_opencv_dnn.py
+/home/user/onnx-env/bin/python scripts/inspect_opencv_dnn.py
 ```
 
 Скрипт покаже константи `ENGINE_ORT`, `ENGINE_OPENCV`, точні сигнатури `readNetFromONNX` / `readNet` та секції `Video I/O` / `ONNX Runtime`.
@@ -282,7 +282,7 @@ python3 -m venv ~/export-env
 
 ```bash
 # Збір 80 кадрів із вебкамери у data/calib/ (MJPG 640x480 через V4L2)
-/home/stepandatsko/onnx-env/bin/python scripts/collect_calib.py --source /dev/video0 --engine v4l2 --count 80 --interval 0.5
+/home/user/onnx-env/bin/python scripts/collect_calib.py --source /dev/video0 --engine v4l2 --count 80 --interval 0.5
 ```
 
 ### 4\. Виконайте квантизацію ONNX \(`scripts/quantize_onnx.py`)
@@ -331,7 +331,7 @@ python3 -m venv ~/export-env
 ### 5\. Порівняйте FP32 та INT8 \(`scripts/benchmark.py`)
 
 ```bash
-/home/stepandatsko/onnx-env/bin/python scripts/benchmark.py \
+/home/user/onnx-env/bin/python scripts/benchmark.py \
   --models models/yolov8n.onnx models/yolov8n_int8.onnx \
   --image data/calib/calib_0000.jpg \
   --runtime opencv \
@@ -345,7 +345,7 @@ python3 -m venv ~/export-env
 
 ```bash
 # Основний рекомендований режим (V4L2 MJPG + OpenCV ENGINE_ORT + фоновий читач кадрів)
-/home/stepandatsko/onnx-env/bin/python main.py \
+/home/user/onnx-env/bin/python main.py \
   --model models/yolov8n_int8.onnx \
   --source /dev/video0 \
   --engine v4l2 \
@@ -353,26 +353,26 @@ python3 -m venv ~/export-env
   --threaded
 
 # Резервний рушій FFmpeg (через subprocess, без колізії input_format)
-/home/stepandatsko/onnx-env/bin/python main.py --model models/yolov8n.onnx --engine ffmpeg --dnn-engine ort --threaded
+/home/user/onnx-env/bin/python main.py --model models/yolov8n.onnx --engine ffmpeg --dnn-engine ort --threaded
 
 # Рушій GStreamer (конвеєр із appsink drop=true)
-/home/stepandatsko/onnx-env/bin/python main.py --model models/yolov8n.onnx --engine gstreamer --dnn-engine ort
+/home/user/onnx-env/bin/python main.py --model models/yolov8n.onnx --engine gstreamer --dnn-engine ort
 
 # Тест на одному фото без камери (headless)
-/home/stepandatsko/onnx-env/bin/python main.py \
+/home/user/onnx-env/bin/python main.py \
   --model models/yolov8n.onnx \
   --source data/calib/calib_0000.jpg \
   --headless \
   --save output_test.jpg
 
 # Відеофайл або RTSP-потік (автоматично використовує нативний cv2.CAP_FFMPEG)
-/home/stepandatsko/onnx-env/bin/python main.py --model models/yolov8n.onnx --source rtsp://USER:PASS@IP:554/stream
+/home/user/onnx-env/bin/python main.py --model models/yolov8n.onnx --source rtsp://USER:PASS@IP:554/stream
 ```
 
 ### 7\. Запуск юніт\-тестів
 
 ```bash
-/home/stepandatsko/onnx-env/bin/python -m unittest discover -s tests -v
+/home/user/onnx-env/bin/python -m unittest discover -s tests -v
 ```
 
 ***
