@@ -3,16 +3,24 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.capture import CaptureEngine, ThreadedCapture, resolve_v4l2_index
-from src.detector import decode_yolov8_output
+from src.detector import decode_yolov8_output, resolve_engine, resolve_imgsz
+from src.metrics import AgreementStats, iou_xyxy
+from src.detector import Detection
 from src.draw import draw_detections, draw_hud
 from src.preprocess import letterbox, preprocess_image, scale_boxes
 from scripts.quantize_onnx import find_head_nodes_to_exclude
+
+try:
+    import onnx
+    from onnx import TensorProto, helper, numpy_helper
+except ImportError:  # onnx є лише в onnx-env/export-env
+    onnx = None
 
 
 class TestPreprocess(unittest.TestCase):
@@ -113,28 +121,120 @@ class TestCaptureHelpers(unittest.TestCase):
         tc.release()
 
 
+def build_mini_yolo_head():
+    """Мінімальний граф зі структурою голови YOLOv8: backbone-Conv, два фінальні Conv (box 64 / cls 3 канали),
+    DFL (Reshape->Transpose->Softmax->Conv з 1 вихідним каналом), декодування (Mul), Sigmoid для класів, Concat."""
+    rng = np.random.default_rng(0)
+
+    def w(name, *shape):
+        return numpy_helper.from_array(rng.standard_normal(shape).astype(np.float32) * 0.1, name)
+
+    init = [w("w_bb", 8, 3, 3, 3), w("w_box", 64, 8, 1, 1), w("w_cls", 3, 8, 1, 1), w("w_dfl", 1, 16, 1, 1),
+            numpy_helper.from_array(np.array([1, 4, 16, 16], dtype=np.int64), "shape_dfl"),
+            numpy_helper.from_array(np.array([1, 4, 16], dtype=np.int64), "shape_out"),
+            numpy_helper.from_array(np.array([1, 3, 16], dtype=np.int64), "shape_cls"),
+            numpy_helper.from_array(np.array([8.0], dtype=np.float32), "stride")]
+    nodes = [
+        helper.make_node("Conv", ["images", "w_bb"], ["f"], name="backbone", kernel_shape=[3, 3], pads=[1, 1, 1, 1], strides=[2, 2]),
+        helper.make_node("Conv", ["f", "w_box"], ["box"], name="box_final", kernel_shape=[1, 1]),
+        helper.make_node("Conv", ["f", "w_cls"], ["cls"], name="cls_final", kernel_shape=[1, 1]),
+        helper.make_node("Reshape", ["box", "shape_dfl"], ["box_r"], name="dfl_reshape"),
+        helper.make_node("Transpose", ["box_r"], ["box_t"], name="dfl_transpose", perm=[0, 2, 1, 3]),
+        helper.make_node("Softmax", ["box_t"], ["box_sm"], name="dfl_softmax", axis=1),
+        helper.make_node("Conv", ["box_sm", "w_dfl"], ["box_d"], name="dfl_conv", kernel_shape=[1, 1]),
+        helper.make_node("Reshape", ["box_d", "shape_out"], ["box_flat"], name="box_flat"),
+        helper.make_node("Mul", ["box_flat", "stride"], ["box_px"], name="box_scale"),
+        helper.make_node("Reshape", ["cls", "shape_cls"], ["cls_flat"], name="cls_flat"),
+        helper.make_node("Sigmoid", ["cls_flat"], ["cls_p"], name="cls_sigmoid"),
+        helper.make_node("Concat", ["box_px", "cls_p"], ["output0"], name="out_concat", axis=1),
+    ]
+    graph = helper.make_graph(
+        nodes, "mini",
+        [helper.make_tensor_value_info("images", TensorProto.FLOAT, [1, 3, 32, 32])],
+        [helper.make_tensor_value_info("output0", TensorProto.FLOAT, [1, 7, 16])], init)
+    return helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)])
+
+
+@unittest.skipIf(onnx is None, "потрібен пакет onnx")
 class TestQuantizeHeadProtection(unittest.TestCase):
-    def test_find_head_nodes_stops_at_conv(self) -> None:
-        nodes = [
-            SimpleNamespace(name="backbone_conv", op_type="Conv", input=["images"], output=["f1"]),
-            SimpleNamespace(name="head_cls_conv", op_type="Conv", input=["f1"], output=["cls_logits"]),
-            SimpleNamespace(name="head_box_conv", op_type="Conv", input=["f1"], output=["box_dfl"]),
-            SimpleNamespace(name="head_sigmoid", op_type="Sigmoid", input=["cls_logits"], output=["cls_prob"]),
-            SimpleNamespace(name="head_softmax", op_type="Softmax", input=["box_dfl"], output=["box_prob"]),
-            SimpleNamespace(name="head_concat", op_type="Concat", input=["box_prob", "cls_prob"], output=["output0"]),
-        ]
-        graph = SimpleNamespace(node=nodes, output=[SimpleNamespace(name="output0")])
-        fake_model = SimpleNamespace(graph=graph)
+    def test_tail_includes_dfl_conv_but_not_final_convs(self) -> None:
+        model = build_mini_yolo_head()
+        excl = find_head_nodes_to_exclude(model, "tail")
+        self.assertIn("dfl_conv", excl)  # DFL-Conv (1 вихідний канал) лишається FP32
+        self.assertIn("dfl_softmax", excl)
+        self.assertIn("cls_sigmoid", excl)
+        self.assertNotIn("backbone", excl)
+        self.assertNotIn("box_final", excl)
+        self.assertNotIn("cls_final", excl)
 
-        excl = find_head_nodes_to_exclude(fake_model, exclude_final_convs=False)
-        self.assertEqual(excl, ["head_concat", "head_sigmoid", "head_softmax"])
+    def test_tail_plus_final_adds_final_convs_only(self) -> None:
+        model = build_mini_yolo_head()
+        excl = find_head_nodes_to_exclude(model, "tail+final")
+        self.assertIn("box_final", excl)
+        self.assertIn("cls_final", excl)
+        self.assertNotIn("backbone", excl)
 
-        excl_with_convs = find_head_nodes_to_exclude(fake_model, exclude_final_convs=True)
-        self.assertEqual(
-            excl_with_convs,
-            ["head_box_conv", "head_cls_conv", "head_concat", "head_sigmoid", "head_softmax"],
-        )
-        self.assertNotIn("backbone_conv", excl_with_convs)
+    def test_none_and_invalid(self) -> None:
+        model = build_mini_yolo_head()
+        self.assertEqual(find_head_nodes_to_exclude(model, "none"), [])
+        with self.assertRaises(ValueError):
+            find_head_nodes_to_exclude(model, "bogus")
+
+
+class TestEngineResolution(unittest.TestCase):
+    def test_ort_refused_when_opencv_built_without_ort(self) -> None:
+        with mock.patch("src.detector.opencv_has_onnxruntime", return_value=False):
+            if hasattr(__import__("cv2").dnn, "ENGINE_ORT"):
+                with self.assertRaises(RuntimeError):
+                    resolve_engine("ort")
+
+    def test_auto_and_opencv_never_pick_ort(self) -> None:
+        import cv2
+        ort = getattr(cv2.dnn, "ENGINE_ORT", None)
+        for name in ("auto", "opencv"):
+            const, _label = resolve_engine(name)
+            if ort is not None and const is not None:
+                self.assertNotEqual(const, int(ort))
+
+    def test_unknown_engine(self) -> None:
+        with self.assertRaises(ValueError):
+            resolve_engine("magic")
+
+
+class TestImgsz(unittest.TestCase):
+    def test_from_model_shape_and_conflict(self) -> None:
+        meta = {"input_shape": [1, 3, 320, 320], "imgsz": 320}
+        self.assertEqual(resolve_imgsz(None, meta), (320, 320))
+        self.assertEqual(resolve_imgsz(320, meta), (320, 320))
+        with self.assertRaises(ValueError):
+            resolve_imgsz(640, meta)
+        self.assertEqual(resolve_imgsz(None, {}), (640, 640))
+
+
+class TestMetrics(unittest.TestCase):
+    def test_iou_and_agreement(self) -> None:
+        a = Detection(0, 0, 10, 10, 0.9, 0, "a")
+        b = Detection(0, 0, 10, 10, 0.8, 0, "a")
+        c = Detection(0, 0, 10, 10, 0.8, 1, "b")
+        self.assertAlmostEqual(iou_xyxy(a, b), 1.0)
+        self.assertAlmostEqual(iou_xyxy(a, Detection(5, 0, 15, 10, 0.5, 0, "a")), 1 / 3, places=5)
+        st = AgreementStats()
+        st.add([a], [b, c])  # збіг по класу 0; c — зайва детекція іншого класу
+        self.assertEqual((st.n_ref, st.n_cur, st.n_match), (1, 2, 1))
+        self.assertAlmostEqual(st.recall, 1.0)
+        self.assertAlmostEqual(st.precision, 0.5)
+        self.assertAlmostEqual(st.mean_dscore, 0.1, places=5)
+
+
+class TestBlobEquivalence(unittest.TestCase):
+    def test_blob_matches_manual_numpy(self) -> None:
+        import cv2
+        rng = np.random.default_rng(1)
+        img = rng.integers(0, 256, size=(300, 500, 3), dtype=np.uint8)
+        blob, _ = preprocess_image(img, 640)
+        padded, _ = letterbox(img, 640)
+        manual = np.transpose(cv2.cvtColor(padded, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0, (2, 0, 1))[None]
+        np.testing.assert_allclose(blob, manual, atol=1e-6)
 
 
 if __name__ == "__main__":

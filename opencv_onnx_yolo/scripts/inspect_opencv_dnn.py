@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import cv2
 
 
@@ -17,6 +20,17 @@ def main() -> None:
     for k in sorted(dir(cv2.dnn)):
         if "ENGINE" in k or "ONNX" in k:
             print(f"  {k} = {getattr(cv2.dnn, k)!r}")
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from src.detector import opencv_has_onnxruntime, resolve_engine
+
+    print("\n=== Що реально буде використано ===")
+    print("  OpenCV зібрано з ONNX Runtime:", opencv_has_onnxruntime())
+    for name in ("auto", "opencv", "ort"):
+        try:
+            print(f"  --dnn-engine {name:6s} ->", resolve_engine(name))
+        except RuntimeError as exc:
+            print(f"  --dnn-engine {name:6s} -> ПОМИЛКА: {str(exc).splitlines()[0]}")
 
     print("\n=== readNetFromONNX.__doc__ ===")
     print(cv2.dnn.readNetFromONNX.__doc__)

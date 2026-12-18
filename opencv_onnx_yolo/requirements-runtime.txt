@@ -1,4 +1,10 @@
-# Мінімальні залежності для запуску у /home/stepandatsko/onnx-env.
-# НЕ додавайте сюди opencv-python — інакше pip перезапише вашу кастомну
-# збірку OpenCV 5.1 (з avdevice: YES та вбудованим ONNX Runtime 1.25.1)!
-numpy>=1.24.0
+# Середовище onnx-env (python3 -m venv --system-site-packages ~/onnx-env): бачить ваш власноруч зібраний cv2.
+# numpy НЕ ставимо через pip: беремо системний (python3-numpy), з яким зібрано cv2 — інакше можливий конфлікт ABI.
+# НІКОЛИ не додавайте сюди opencv-python*: pip-колесо перекриє вашу збірку OpenCV.
+#
+# Потрібно лише для: квантизації, benchmark з --runtimes onnxruntime, тестів голови (tests/).
+# Сам запуск main.py з --runtime opencv цих пакетів не потребує.
+onnx>=1.16.0
+onnxruntime>=1.20.0
+# Лише для scripts/quantize_onnx.py --mode fp16:
+# onnxconverter-common>=1.14.0

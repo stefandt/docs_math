@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,89 +44,77 @@ def read_model_meta(model_path: str | Path) -> dict:
     return {}
 
 
-def _resolve_engine_constant(engine: str) -> Tuple[Optional[int], str]:
-    engine_norm = engine.lower()
-    mapping = {
-        "ort": "ENGINE_ORT",
-        "opencv": "ENGINE_OPENCV",
-        "auto": "ENGINE_AUTO",
-    }
-    if engine_norm not in mapping:
-        raise ValueError(f"Невідомий dnn-engine '{engine}'. Дозволено: auto, ort, opencv")
+def opencv_has_onnxruntime() -> bool:
+    """True, якщо ЦЕЙ OpenCV зібрано з -DWITH_ONNXRUNTIME=ON.
 
-    if engine_norm == "auto":
-        if hasattr(cv2.dnn, "ENGINE_ORT"):
-            return int(getattr(cv2.dnn, "ENGINE_ORT")), "ENGINE_ORT (auto)"
-        if hasattr(cv2.dnn, "ENGINE_AUTO"):
-            return int(getattr(cv2.dnn, "ENGINE_AUTO")), "ENGINE_AUTO"
-        return None, "legacy (default)"
+    Наявність константи cv2.dnn.ENGINE_ORT нічого не доводить: вона є навіть у pip-колесах,
+    де у getBuildInformation() написано "ONNX Runtime: NO". Тому дивимось на build info.
+    """
+    match = re.search(r"ONNX Runtime:\s*(\S+)", cv2.getBuildInformation())
+    return bool(match) and match.group(1).upper().startswith("YES")
 
-    attr = mapping[engine_norm]
-    if hasattr(cv2.dnn, attr):
-        return int(getattr(cv2.dnn, attr)), attr
-    return None, f"{attr} відсутня -> legacy fallback"
+
+def _first_attr(*names: str) -> Tuple[Optional[int], Optional[str]]:
+    for name in names:
+        if hasattr(cv2.dnn, name):
+            return int(getattr(cv2.dnn, name)), name
+    return None, None
+
+
+def resolve_engine(engine: str) -> Tuple[Optional[int], str]:
+    """Перетворює --dnn-engine у числову константу EngineType та підпис.
+
+    auto   -> ENGINE_AUTO (у OpenCV 5.1 це ENGINE_OPENCV); безпечний вибір за замовчуванням.
+    opencv -> ENGINE_OPENCV (5.1) або ENGINE_NEW (5.0).
+    ort    -> ENGINE_ORT; ПОМИЛКА, якщо OpenCV зібрано без ONNX Runtime
+              (інакше OpenCV мовчки перейшов би на ENGINE_OPENCV лише з WARN у stderr).
+    Повертає (None, ...) для OpenCV 4.x, де параметра engine немає.
+    """
+    key = engine.lower()
+    if key not in ("auto", "opencv", "ort"):
+        raise ValueError(f"Невідомий dnn-engine '{engine}'. Дозволено: auto, opencv, ort")
+
+    if key == "ort":
+        const, name = _first_attr("ENGINE_ORT")
+        if const is None:
+            raise RuntimeError("У цьому OpenCV немає cv2.dnn.ENGINE_ORT (потрібен OpenCV >= 5.0).")
+        if not opencv_has_onnxruntime():
+            raise RuntimeError(
+                "ENGINE_ORT запитано, але цей OpenCV зібрано без ONNX Runtime "
+                "('ONNX Runtime: NO' у cv2.getBuildInformation()).\n"
+                "Зберіть OpenCV з -DWITH_ONNXRUNTIME=ON або використайте --dnn-engine opencv / --runtime onnxruntime."
+            )
+        return const, name
+
+    if key == "opencv":
+        const, name = _first_attr("ENGINE_OPENCV", "ENGINE_NEW")
+    else:
+        const, name = _first_attr("ENGINE_AUTO")
+    if const is None:
+        return None, "OpenCV 4.x (без вибору engine)"
+    return const, name
 
 
 def load_opencv_onnx_net(model_path: str | Path, engine: str = "auto") -> Tuple[cv2.dnn.Net, str]:
-    """Завантажує ONNX-модель у cv2.dnn з підтримкою нового API OpenCV 5.1 (ENGINE_ORT).
-
-    Оскільки сигнатура передавання EngineType у Python-біндінгах OpenCV 5.x може
-    відрізнятися між мінорними релізами, функція пробує сумісні варіанти виклику
-    й виводить точний спосіб, який спрацював.
-    """
+    """Завантажує ONNX у cv2.dnn. Сигнатура OpenCV 5.x: readNetFromONNX(onnxFile[, engine])."""
     model_str = str(model_path)
-    engine_id, engine_label = _resolve_engine_constant(engine)
-
-    if engine_id is not None:
-        attempts = [
-            (
-                f"readNetFromONNX(path, {engine_label})",
-                lambda: cv2.dnn.readNetFromONNX(model_str, engine_id),
-            ),
-            (
-                f"readNetFromONNX(path, engine={engine_label})",
-                lambda: cv2.dnn.readNetFromONNX(model_str, engine=engine_id),
-            ),
-            (
-                f"readNet(path, '', '', {engine_label})",
-                lambda: cv2.dnn.readNet(model_str, "", "", engine_id),
-            ),
-            (
-                f"readNet(path, '', '', engine={engine_label})",
-                lambda: cv2.dnn.readNet(model_str, "", "", engine=engine_id),
-            ),
-        ]
-        last_type_err: Optional[TypeError] = None
-        for desc, loader in attempts:
-            try:
-                net = loader()
-                return net, desc
-            except TypeError as exc:
-                last_type_err = exc
-                continue
-            except cv2.error as exc:
-                raise RuntimeError(
-                    f"Помилка OpenCV під час завантаження '{model_str}' через {desc}: {exc}\n"
-                    "Підказка: для квантизованих INT8 ONNX-моделей використовуйте --dnn-engine ort "
-                    "або --runtime onnxruntime. Запустіть scripts/inspect_opencv_dnn.py для перевірки API."
-                ) from exc
-
-        print(
-            f"[WARN] Жодна сигнатура з {engine_label} не підійшла ({last_type_err}). "
-            "Використовую стандартний readNetFromONNX(path)."
-        )
-
-    net = cv2.dnn.readNetFromONNX(model_str)
-    # Якщо legacy backend/target доступні — встановлюємо CPU для стабільності
-    if hasattr(cv2.dnn, "DNN_BACKEND_OPENCV") and hasattr(cv2.dnn, "getAvailableTargets"):
-        try:
-            targets = cv2.dnn.getAvailableTargets(cv2.dnn.DNN_BACKEND_OPENCV)
-            if targets and hasattr(cv2.dnn, "DNN_TARGET_CPU") and cv2.dnn.DNN_TARGET_CPU in targets:
-                net.setPreferableBackend(cv2.dnn.DNN_BACKEND_OPENCV)
-                net.setPreferableTarget(cv2.dnn.DNN_TARGET_CPU)
-        except cv2.error:
-            pass
-    return net, "readNetFromONNX(path)"
+    engine_id, label = resolve_engine(engine)
+    try:
+        if engine_id is None:
+            net = cv2.dnn.readNetFromONNX(model_str)
+            # Лише для OpenCV 4.x: новий engine в 5.x не підтримує backend/target
+            net.setPreferableBackend(cv2.dnn.DNN_BACKEND_OPENCV)
+            net.setPreferableTarget(cv2.dnn.DNN_TARGET_CPU)
+        else:
+            net = cv2.dnn.readNetFromONNX(model_str, engine_id)
+    except cv2.error as exc:
+        raise RuntimeError(
+            f"OpenCV не зміг завантажити '{model_str}' (engine={label}): {exc}\n"
+            "Спробуйте --dnn-engine opencv або --runtime onnxruntime; "
+            "scripts/inspect_opencv_dnn.py покаже, що вміє ваша збірка."
+        ) from exc
+    note = " (=ENGINE_OPENCV)" if label == "ENGINE_AUTO" and not opencv_has_onnxruntime() else ""
+    return net, f"cv2.dnn {cv2.__version__} {label}{note}"
 
 
 def _to_predictions_2d(raw_output: np.ndarray) -> np.ndarray:
@@ -227,6 +216,34 @@ def decode_yolov8_output(
     return detections
 
 
+def resolve_imgsz(
+    imgsz: Optional[int | Tuple[int, int]],
+    meta: dict,
+    model_hw: Optional[Tuple[int, int]] = None,
+) -> Tuple[int, int]:
+    """Визначає (H, W) входу. Пріоритет: реальна форма моделі > meta.json > 640.
+
+    Якщо користувач явно задав imgsz, що суперечить статичній формі моделі, це помилка:
+    інакше OpenCV/ORT впадуть незрозумілою помилкою про розмір тензора.
+    """
+    if model_hw is None:
+        shape = meta.get("input_shape")
+        if isinstance(shape, list) and len(shape) == 4 and all(isinstance(v, int) and v > 0 for v in shape[2:]):
+            model_hw = (int(shape[2]), int(shape[3]))
+    if imgsz is not None:
+        wanted = normalize_imgsz(imgsz)
+        if model_hw is not None and wanted != model_hw:
+            raise ValueError(
+                f"--imgsz {wanted} не збігається зі статичним входом моделі {model_hw}. "
+                "Приберіть --imgsz або експортуйте модель з потрібним розміром."
+            )
+        return wanted
+    if model_hw is not None:
+        return model_hw
+    meta_imgsz = meta.get("imgsz", 640)
+    return normalize_imgsz(tuple(meta_imgsz) if isinstance(meta_imgsz, list) else int(meta_imgsz))
+
+
 class BaseYoloDetector:
     runtime_name: str
     backend_desc: str
@@ -238,6 +255,7 @@ class BaseYoloDetector:
         conf_thres: float = 0.25,
         iou_thres: float = 0.45,
         class_names: Optional[Sequence[str]] = None,
+        model_hw: Optional[Tuple[int, int]] = None,
     ) -> None:
         self.model_path = Path(model_path)
         if not self.model_path.exists():
@@ -245,18 +263,12 @@ class BaseYoloDetector:
                 f"Файл моделі не знайдено: {self.model_path}\n"
                 "Спочатку експортуйте модель: python scripts/export_yolo.py"
             )
-        meta = read_model_meta(self.model_path)
-        if imgsz is None:
-            meta_imgsz = meta.get("imgsz", 640)
-            self.imgsz = normalize_imgsz(
-                tuple(meta_imgsz) if isinstance(meta_imgsz, list) else int(meta_imgsz)
-            )
-        else:
-            self.imgsz = normalize_imgsz(imgsz)
-
+        self.meta = read_model_meta(self.model_path)
+        self.imgsz = resolve_imgsz(imgsz, self.meta, model_hw)
         self.conf_thres = float(conf_thres)
         self.iou_thres = float(iou_thres)
         self.class_names = list(class_names) if class_names else []
+        self._warned_classes = False
 
     def forward_raw(self, blob: np.ndarray) -> np.ndarray:
         raise NotImplementedError
@@ -266,6 +278,14 @@ class BaseYoloDetector:
         t0 = time.perf_counter()
         raw_out = self.forward_raw(blob)
         infer_ms = (time.perf_counter() - t0) * 1000.0
+        if not self._warned_classes and self.class_names:
+            self._warned_classes = True
+            n_cls = _to_predictions_2d(raw_out).shape[1] - 4
+            if n_cls != len(self.class_names):
+                print(
+                    f"[WARN] Модель має {n_cls} класів, а у файлі назв {len(self.class_names)}: "
+                    "підписи класів можуть бути хибними."
+                )
         detections = decode_yolov8_output(
             raw_out,
             info=info,
@@ -277,7 +297,7 @@ class BaseYoloDetector:
 
 
 class YoloOpenCVDetector(BaseYoloDetector):
-    """Інференс YOLO ONNX через OpenCV cv2.dnn (із підтримкою ENGINE_ORT у OpenCV 5.1)."""
+    """Інференс YOLO ONNX через cv2.dnn (ENGINE_OPENCV за замовчуванням; ENGINE_ORT — за вибором)."""
 
     runtime_name = "opencv"
 
@@ -289,8 +309,11 @@ class YoloOpenCVDetector(BaseYoloDetector):
         iou_thres: float = 0.45,
         class_names: Optional[Sequence[str]] = None,
         dnn_engine: str = "auto",
+        threads: int = 0,
     ) -> None:
         super().__init__(model_path, imgsz, conf_thres, iou_thres, class_names)
+        if threads > 0:
+            cv2.setNumThreads(int(threads))
         self.net, self.backend_desc = load_opencv_onnx_net(self.model_path, engine=dnn_engine)
 
     def forward_raw(self, blob: np.ndarray) -> np.ndarray:
@@ -302,7 +325,7 @@ class YoloOpenCVDetector(BaseYoloDetector):
 
 
 class YoloOrtDirectDetector(BaseYoloDetector):
-    """Прямий інференс через пакет onnxruntime (для порівняння й бенчмарку з OpenCV ENGINE_ORT)."""
+    """Прямий інференс через пакет onnxruntime (еталон для порівняння з cv2.dnn)."""
 
     runtime_name = "onnxruntime"
 
@@ -313,22 +336,28 @@ class YoloOrtDirectDetector(BaseYoloDetector):
         conf_thres: float = 0.25,
         iou_thres: float = 0.45,
         class_names: Optional[Sequence[str]] = None,
+        threads: int = 0,
     ) -> None:
-        super().__init__(model_path, imgsz, conf_thres, iou_thres, class_names)
         try:
             import onnxruntime as ort
         except ImportError as exc:
             raise RuntimeError(
                 "Пакет onnxruntime не встановлено у цьому середовищі. "
-                "Використовуйте --runtime opencv (через вбудований ENGINE_ORT) "
-                "або встановіть onnxruntime."
+                "Використайте --runtime opencv або `pip install onnxruntime`."
             ) from exc
 
         sess_opts = ort.SessionOptions()
         sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-        providers = ["CPUExecutionProvider"]
-        self.session = ort.InferenceSession(str(self.model_path), sess_options=sess_opts, providers=providers)
-        self.input_name = self.session.get_inputs()[0].name
+        if threads > 0:
+            sess_opts.intra_op_num_threads = int(threads)
+        self.session = ort.InferenceSession(
+            str(model_path), sess_options=sess_opts, providers=["CPUExecutionProvider"]
+        )
+        inp = self.session.get_inputs()[0]
+        dims = inp.shape
+        model_hw = (int(dims[2]), int(dims[3])) if len(dims) == 4 and all(isinstance(d, int) for d in dims[2:]) else None
+        super().__init__(model_path, imgsz, conf_thres, iou_thres, class_names, model_hw=model_hw)
+        self.input_name = inp.name
         self.output_names = [self.session.get_outputs()[0].name]
         self.backend_desc = f"onnxruntime {ort.__version__} ({', '.join(self.session.get_providers())})"
 
@@ -345,22 +374,10 @@ def create_detector(
     conf_thres: float = 0.25,
     iou_thres: float = 0.45,
     class_names: Optional[Sequence[str]] = None,
+    threads: int = 0,
 ) -> BaseYoloDetector:
     if runtime == "opencv":
-        return YoloOpenCVDetector(
-            model_path=model_path,
-            imgsz=imgsz,
-            conf_thres=conf_thres,
-            iou_thres=iou_thres,
-            class_names=class_names,
-            dnn_engine=dnn_engine,
-        )
+        return YoloOpenCVDetector(model_path, imgsz, conf_thres, iou_thres, class_names, dnn_engine, threads)
     if runtime == "onnxruntime":
-        return YoloOrtDirectDetector(
-            model_path=model_path,
-            imgsz=imgsz,
-            conf_thres=conf_thres,
-            iou_thres=iou_thres,
-            class_names=class_names,
-        )
+        return YoloOrtDirectDetector(model_path, imgsz, conf_thres, iou_thres, class_names, threads)
     raise ValueError(f"Невідомий runtime '{runtime}'. Дозволено: opencv, onnxruntime")

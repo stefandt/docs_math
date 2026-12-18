@@ -1,120 +1,119 @@
+"""Бенчмарк швидкості та ТОЧНОСТІ (FP32 еталон проти квантизованих моделей / інших рушіїв).
+
+Перша модель у --models — еталон. Для кожної наступної друкуються:
+  * латентність інференсу (без препроцесингу і NMS): mean / p50 / p95, мс;
+  * recall / precision детекцій відносно еталона (той самий клас, IoU >= 0.5), середній IoU і |Δscore|;
+  * похибка «сирого» виходу окремо для боксів (px) і оцінок класів (0..1).
+Для точності потрібні РЕАЛЬНІ зображення, які НЕ входили в калібрування (--images data/eval).
+Для швидкості достатньо одного зображення. Результати швидкості справедливі лише для CPU, на якому
+запущено бенчмарк: x86 і ARM64 поводяться по-різному, міряйте на цільовому пристрої.
+"""
 from __future__ import annotations
 
 import argparse
 import sys
 import time
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from src.detector import create_detector, decode_yolov8_output, load_class_names
-from src.preprocess import preprocess_image
+from src.detector import create_detector, decode_yolov8_output, load_class_names  # noqa: E402
+from src.metrics import AgreementStats, split_raw_diff  # noqa: E402
+from src.preprocess import preprocess_image  # noqa: E402
+
+IMG_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
 
-def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
-    va = a.reshape(-1).astype(np.float64)
-    vb = b.reshape(-1).astype(np.float64)
-    denom = float(np.linalg.norm(va) * np.linalg.norm(vb))
-    if denom == 0.0:
-        return 0.0
-    return float(np.dot(va, vb) / denom)
+def collect_images(path: Optional[str], limit: int) -> List[np.ndarray]:
+    if not path:
+        return []
+    p = Path(path)
+    files = [p] if p.is_file() else sorted(f for f in p.rglob("*") if f.suffix.lower() in IMG_EXTS)
+    imgs = []
+    for f in files[:limit] if limit > 0 else files:
+        im = cv2.imread(str(f), cv2.IMREAD_COLOR)
+        if im is not None:
+            imgs.append(im)
+    return imgs
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Бенчмарк та перевірка точності FP32 vs INT8 моделей у OpenCV 5.1 (ENGINE_ORT)"
-    )
-    parser.add_argument("--models", nargs="+", required=True, help="Один або декілька .onnx файлів")
-    parser.add_argument("--image", default=None, help="Тестове зображення (або синтетичне, якщо не вказано)")
-    parser.add_argument("--runtime", choices=["opencv", "onnxruntime"], default="opencv")
-    parser.add_argument("--dnn-engine", choices=["auto", "ort", "opencv"], default="auto")
-    parser.add_argument("--imgsz", type=int, default=None)
-    parser.add_argument("--warmup", type=int, default=5, help="Прогрівальних прогонів")
-    parser.add_argument("--runs", type=int, default=30, help="Вимірюваних прогонів")
-    parser.add_argument("--conf", type=float, default=0.25)
-    parser.add_argument("--iou", type=float, default=0.45)
-    parser.add_argument("--classes", default="config/coco80.names")
-    return parser.parse_args()
+    p = argparse.ArgumentParser(description="Бенчмарк і порівняння точності ONNX-моделей YOLO")
+    p.add_argument("--models", nargs="+", required=True, help="Перша — еталон (FP32), далі порівнювані")
+    p.add_argument("--images", default=None, help="Файл або папка зображень для оцінки точності (не з calib!)")
+    p.add_argument("--max-images", type=int, default=32)
+    p.add_argument("--runtimes", nargs="+", choices=["opencv", "onnxruntime"], default=["opencv"],
+                   help="Можна кілька: кожна модель проганяється у кожному рушії")
+    p.add_argument("--dnn-engine", choices=["auto", "opencv", "ort"], default="auto")
+    p.add_argument("--threads", type=int, default=0)
+    p.add_argument("--warmup", type=int, default=5)
+    p.add_argument("--runs", type=int, default=30)
+    p.add_argument("--conf", type=float, default=0.25)
+    p.add_argument("--iou", type=float, default=0.45)
+    p.add_argument("--classes", default="config/coco80.names")
+    return p.parse_args()
 
 
 def main() -> None:
     args = parse_args()
-    class_names = load_class_names(args.classes)
-
-    if args.image:
-        img = cv2.imread(args.image, cv2.IMREAD_COLOR)
-        if img is None:
-            raise FileNotFoundError(f"Не вдалося відкрити зображення: {args.image}")
+    names = load_class_names(args.classes)
+    imgs = collect_images(args.images, args.max_images)
+    if not imgs:
+        print("[WARN] --images не задано: швидкість міряється на синтетичному кадрі, ТОЧНІСТЬ не оцінюється.")
+        imgs = [np.random.default_rng(0).integers(0, 256, size=(480, 640, 3), dtype=np.uint8)]
+        accuracy = False
     else:
-        print("[WARN] --image не вказано — використовую тестове синтетичне зображення 640x480.")
-        rng = np.random.default_rng(0)
-        img = rng.integers(0, 256, size=(480, 640, 3), dtype=np.uint8)
+        accuracy = len(args.models) > 1
+        print(f"[INFO] Зображень для оцінки: {len(imgs)}")
 
-    ref_output: Optional[np.ndarray] = None
-    ref_name: Optional[str] = None
+    ref_dets = ref_raw = None  # еталонні детекції / сирі виходи для кожного рушія окремо не порівнюємо
+    header = (f"{'Модель':<26} {'Рушій':<12} {'МБ':>6} {'mean мс':>8} {'p50':>7} {'p95':>7} "
+              f"{'recall':>7} {'prec':>6} {'mIoU':>6} {'|Δs|':>6} {'box px':>7} {'cls Δ':>6}")
+    print("\n" + header + "\n" + "-" * len(header))
 
-    header = f"{'Модель':<28} {'МБ':>6} {'Mean мс':>9} {'P50 мс':>8} {'P95 мс':>8} {'FPS':>7} {'Det':>4} {'CosSim':>8} {'MAE':>9}"
-    print("\n" + header)
-    print("-" * len(header))
+    for rt in args.runtimes:
+        for mi, mp in enumerate(args.models):
+            det = create_detector(mp, runtime=rt, dnn_engine=args.dnn_engine, conf_thres=args.conf,
+                                  iou_thres=args.iou, class_names=names, threads=args.threads)
+            blobs = [preprocess_image(im, det.imgsz) for im in imgs]
+            for _ in range(max(0, args.warmup)):
+                det.forward_raw(blobs[0][0])
+            times = []
+            for k in range(max(1, args.runs)):
+                blob = blobs[k % len(blobs)][0]
+                t0 = time.perf_counter()
+                det.forward_raw(blob)
+                times.append((time.perf_counter() - t0) * 1000.0)
+            t = np.asarray(times)
 
-    for m_path_str in args.models:
-        m_path = Path(m_path_str)
-        detector = create_detector(
-            model_path=m_path,
-            runtime=args.runtime,
-            dnn_engine=args.dnn_engine,
-            imgsz=args.imgsz,
-            conf_thres=args.conf,
-            iou_thres=args.iou,
-            class_names=class_names,
-        )
-        blob, info = preprocess_image(img, imgsz=detector.imgsz)
+            raws = [det.forward_raw(b) for b, _ in blobs]
+            dets = [decode_yolov8_output(r, info, args.conf, args.iou, names) for r, (_, info) in zip(raws, blobs)]
+            cols = ["ref"] * 6
+            if mi == 0 and rt == args.runtimes[0]:
+                ref_dets, ref_raw = dets, raws
+            elif accuracy and ref_dets is not None:
+                st = AgreementStats()
+                box_e, cls_e = [], []
+                for rd, cd, rr, cr in zip(ref_dets, dets, ref_raw, raws):
+                    st.add(rd, cd)
+                    d = split_raw_diff(rr, cr)
+                    box_e.append(d["box_mae_px"])
+                    cls_e.append(d["cls_max_abs"])
+                cols = [f"{st.recall:.3f}", f"{st.precision:.3f}", f"{st.mean_iou:.3f}",
+                        f"{st.mean_dscore:.3f}", f"{np.mean(box_e):.2f}", f"{np.max(cls_e):.2f}"]
+            else:
+                cols = ["-"] * 6
+            label = {"opencv": f"cv2.dnn/{args.dnn_engine}", "onnxruntime": "onnxruntime"}[rt]
+            nm = Path(mp).name if len(Path(mp).name) <= 26 else "…" + Path(mp).name[-25:]
+            print(f"{nm:<26} {label:<12} {Path(mp).stat().st_size / 2**20:>6.1f} {t.mean():>8.1f} "
+                  f"{np.percentile(t, 50):>7.1f} {np.percentile(t, 95):>7.1f} "
+                  + " ".join(f"{c:>{w}}" for c, w in zip(cols, (7, 6, 6, 6, 7, 6))))
 
-        # Прогрів
-        for _ in range(max(0, args.warmup)):
-            detector.forward_raw(blob)
-
-        times_ms = []
-        raw_out = None
-        for _ in range(max(1, args.runs)):
-            t0 = time.perf_counter()
-            raw_out = detector.forward_raw(blob)
-            times_ms.append((time.perf_counter() - t0) * 1000.0)
-
-        assert raw_out is not None
-        dets = decode_yolov8_output(raw_out, info, args.conf, args.iou, class_names)
-        arr = np.asarray(times_ms, dtype=np.float64)
-        mean_ms = float(arr.mean())
-        p50_ms = float(np.percentile(arr, 50))
-        p95_ms = float(np.percentile(arr, 95))
-        fps = 1000.0 / max(mean_ms, 1e-6)
-        size_mb = m_path.stat().st_size / (1024 * 1024)
-
-        if ref_output is None:
-            ref_output = raw_out
-            ref_name = m_path.name
-            cos_str = "ref"
-            mae_str = "ref"
-        elif raw_out.shape == ref_output.shape:
-            cos = cosine_similarity(ref_output, raw_out)
-            mae = float(np.mean(np.abs(ref_output.astype(np.float64) - raw_out.astype(np.float64))))
-            cos_str = f"{cos:.4f}"
-            mae_str = f"{mae:.5f}"
-        else:
-            cos_str = "shape!"
-            mae_str = "shape!"
-
-        short_name = m_path.name if len(m_path.name) <= 28 else ("…" + m_path.name[-27:])
-        print(
-            f"{short_name:<28} {size_mb:>6.2f} {mean_ms:>9.2f} {p50_ms:>8.2f} "
-            f"{p95_ms:>8.2f} {fps:>7.1f} {len(dets):>4d} {cos_str:>8} {mae_str:>9}"
-        )
-
-    if ref_name and len(args.models) > 1:
-        print(f"\n[INFO] Еталон для CosSim/MAE: {ref_name} (чим ближче CosSim до 1.0000, тим точніша квантизація).")
+    print("\nrecall/prec: частки збігів детекцій з еталоном (клас співпав, IoU>=0.5); "
+          "box px: середня |Δ| координат у впевнених кандидатів; cls Δ: макс. |Δ| оцінок класів.")
 
 
 if __name__ == "__main__":

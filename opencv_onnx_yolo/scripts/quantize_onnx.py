@@ -1,3 +1,14 @@
+"""Квантизація YOLO ONNX: Static INT8 PTQ (QDQ), Dynamic INT8, FP16.
+
+Запускати у export-env (onnx + onnxruntime + opencv). Результат — звичайний .onnx, який
+читає і cv2.dnn, і onnxruntime.
+
+Головне про «захист голови». Голова YOLOv8/YOLO11 після останніх згорток cls/box містить
+DFL (Reshape -> Transpose -> Softmax -> Conv 1x1 з одним вихідним каналом), декодування боксів
+(Slice/Sub/Add/Div/Mul/Concat) і Sigmoid для класів. Ці вузли дрібні, але чутливі до
+округлення, тому за замовчуванням лишаються у FP32 (--protect tail). Без цього Sigmoid класів
+у перевірці на реальній YOLOv8n давав нульові оцінки всіх класів (див. docs/REVIEW.md).
+"""
 from __future__ import annotations
 
 import argparse
@@ -5,92 +16,64 @@ import json
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Set
+from typing import Dict, List, Optional, Sequence
 
 import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from src.detector import read_model_meta
+from src.detector import read_model_meta  # noqa: E402
 from src.preprocess import preprocess_image  # noqa: E402
 
 CALIB_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
-
-# Оператори пост-обробки голови детекції YOLOv8/YOLO11 (DFL, bbox decode, cls sigmoid).
-# Обхід назад зупиняється на першому ж Conv/MatMul, щоб гарантовано не виключати backbone/neck.
-HEAD_PASS_THROUGH_OPS = {
-    "Concat",
-    "Split",
-    "Slice",
-    "Reshape",
-    "Transpose",
-    "Softmax",
-    "Sigmoid",
-    "Add",
-    "Sub",
-    "Mul",
-    "Div",
-    "Constant",
-    "Cast",
-    "Identity",
-    "Unsqueeze",
-    "Squeeze",
-    "Flatten",
-    "Pad",
-    "Clip",
-    "Shape",
-    "Gather",
-    "Expand",
-    "Tile",
-}
+COMPUTE_OPS = ("Conv", "MatMul", "Gemm")
 
 
-def find_head_nodes_to_exclude(onnx_model, exclude_final_convs: bool = False) -> List[str]:
-    """Знаходить вузли голови детекції (після останніх Conv), щоб захистити точність INT8.
+def find_head_nodes_to_exclude(onnx_model, protect: str = "tail") -> List[str]:
+    """Імена вузлів «хвоста» детекції, які лишаються у FP32.
 
-    Працює без жорстко зашитих імен вузлів: стартує від graph.output і рухається назад
-    лише через HEAD_PASS_THROUGH_OPS, зупиняючись перед Conv/MatMul.
+    protect:
+      none        — нічого не захищати;
+      tail        — усе між фінальними згортками cls/box і виходом, включно з DFL-Conv;
+      tail+final  — додатково самі фінальні згортки (cv2.*.2 і cv3.*.2): трохи точніше, трохи повільніше.
+
+    Алгоритм (без жорстких імен вузлів): іти назад від виходів графа через усі вузли; зупинитись
+    на обчислювальному вузлі (Conv/MatMul/Gemm) з >1 вихідним каналом — це «фінальна згортка».
+    DFL-Conv має рівно 1 вихідний канал (ваги 1x16x1x1), тому потрапляє у хвіст, а не в межу.
+    Евристика перевірена на YOLOv8n і YOLO11n; для інших архітектур перегляньте --list-nodes.
     """
+    if protect not in ("none", "tail", "tail+final"):
+        raise ValueError(f"protect: none | tail | tail+final, отримано '{protect}'")
+    if protect == "none":
+        return []
+
     graph = onnx_model.graph
-    producer_by_tensor: Dict[str, object] = {}
-    for node in graph.node:
-        for out_name in node.output:
-            if out_name:
-                producer_by_tensor[out_name] = node
+    producer = {out: node for node in graph.node for out in node.output if out}
+    out_channels = {init.name: int(init.dims[0]) for init in graph.initializer if len(init.dims) >= 1}
 
-    queue: List[object] = []
-    for graph_out in graph.output:
-        prod = producer_by_tensor.get(graph_out.name)
-        if prod is not None:
-            queue.append(prod)
+    def is_boundary(node) -> bool:
+        if node.op_type not in COMPUTE_OPS or len(node.input) < 2:
+            return False
+        return out_channels.get(node.input[1], 2) > 1
 
-    excluded: Set[str] = set()
-    visited_ids: Set[int] = set()
-    boundary_convs: List[object] = []
-
-    while queue:
-        node = queue.pop(0)
-        nid = id(node)
-        if nid in visited_ids:
+    tail: set[str] = set()
+    boundary: set[str] = set()
+    seen: set[int] = set()
+    stack = [producer[o.name] for o in graph.output if o.name in producer]
+    while stack:
+        node = stack.pop()
+        if id(node) in seen:
             continue
-        visited_ids.add(nid)
-
-        if node.op_type in HEAD_PASS_THROUGH_OPS:
+        seen.add(id(node))
+        if is_boundary(node):
             if node.name:
-                excluded.add(node.name)
-            for inp_name in node.input:
-                prod = producer_by_tensor.get(inp_name)
-                if prod is not None and id(prod) not in visited_ids:
-                    queue.append(prod)
-        elif node.op_type in ("Conv", "MatMul", "Gemm"):
-            boundary_convs.append(node)
+                boundary.add(node.name)
+            continue
+        if node.name:
+            tail.add(node.name)
+        stack.extend(producer[i] for i in node.input if i in producer)
 
-    if exclude_final_convs:
-        for conv in boundary_convs:
-            if conv.name:
-                excluded.add(conv.name)
-
-    return sorted(excluded)
+    return sorted(tail | boundary if protect == "tail+final" else tail)
 
 
 def list_calib_images(calib_dir: Path, max_calib: int) -> List[Path]:
@@ -98,49 +81,38 @@ def list_calib_images(calib_dir: Path, max_calib: int) -> List[Path]:
         return []
     files = sorted(p for p in calib_dir.rglob("*") if p.is_file() and p.suffix.lower() in CALIB_EXTS)
     if max_calib > 0 and len(files) > max_calib:
-        # Рівномірна вибірка по всьому списку
-        idxs = np.linspace(0, len(files) - 1, num=max_calib, dtype=int)
+        idxs = np.linspace(0, len(files) - 1, num=max_calib, dtype=int)  # рівномірна вибірка
         files = [files[i] for i in idxs]
     return files
 
 
-def build_calibration_reader(
-    image_paths: Sequence[Path],
-    input_name: str,
-    imgsz: int,
-    synthetic_count: int = 0,
-):
+def build_calibration_reader(image_paths: Sequence[Path], input_name: str, imgsz: int, synthetic_count: int = 0):
     from onnxruntime.quantization import CalibrationDataReader
 
     class YoloCalibrationDataReader(CalibrationDataReader):
-        """Лінивий читач кадрів калібрування (не тримає сотні float32-тензорів у RAM)."""
+        """Ліниво читає кадри; препроцесинг ТОЙ САМИЙ, що й у робочому інференсі (src.preprocess)."""
 
         def __init__(self) -> None:
-            self._paths = list(image_paths)
-            self._synthetic_count = synthetic_count
-            if not self._paths and self._synthetic_count <= 0:
+            if not image_paths and synthetic_count <= 0:
                 raise RuntimeError("Немає жодного кадру для калібрування!")
             self._idx = 0
             self._rng = np.random.default_rng(42)
 
         def get_next(self) -> Optional[Dict[str, np.ndarray]]:
-            if self._paths:
-                while self._idx < len(self._paths):
-                    path = self._paths[self._idx]
+            if image_paths:
+                while self._idx < len(image_paths):
+                    path = image_paths[self._idx]
                     self._idx += 1
                     img = cv2.imread(str(path), cv2.IMREAD_COLOR)
                     if img is None:
                         print(f"[WARN] Пропущено пошкоджене зображення: {path}")
                         continue
-                    blob, _ = preprocess_image(img, imgsz=imgsz)
-                    return {input_name: blob}
+                    return {input_name: preprocess_image(img, imgsz=imgsz)[0]}
                 return None
-
-            if self._idx < self._synthetic_count:
+            if self._idx < synthetic_count:
                 self._idx += 1
                 fake = self._rng.integers(0, 256, size=(480, 640, 3), dtype=np.uint8)
-                blob, _ = preprocess_image(fake, imgsz=imgsz)
-                return {input_name: blob}
+                return {input_name: preprocess_image(fake, imgsz=imgsz)[0]}
             return None
 
         def rewind(self) -> None:
@@ -151,275 +123,139 @@ def build_calibration_reader(
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Квантизація YOLO ONNX (Static INT8 PTQ / Dynamic INT8 / FP16) для OpenCV 5.1 ENGINE_ORT"
-    )
-    parser.add_argument("--input", required=True, help="Шлях до вихідної FP32 моделі (напр. models/yolov8n.onnx)")
-    parser.add_argument("--output", default=None, help="Шлях до результату (автоматично, якщо не задано)")
-    parser.add_argument(
-        "--mode",
-        choices=["static", "dynamic", "fp16"],
-        default="static",
-        help="static (рекомендовано для YOLO INT8 на ARM64 CPU), dynamic або fp16",
-    )
-    parser.add_argument("--calib-dir", default="data/calib", help="Папка з реальними кадрами для калібрування")
-    parser.add_argument("--max-calib", type=int, default=100, help="Макс. кількість кадрів калібрування")
-    parser.add_argument(
-        "--allow-synthetic-calib",
-        action="store_true",
-        help="ТІЛЬКИ для smoke-тесту: згенерувати випадкові кадри, якщо data/calib порожня",
-    )
-    parser.add_argument("--imgsz", type=int, default=None, help="Розмір входу (береться з .meta.json або 640)")
-    parser.add_argument(
-        "--format",
-        choices=["qdq", "qoperator"],
-        default="qdq",
-        help="Формат вузлів статичної квантизації (qdq рекомендовано для точності й ORT)",
-    )
-    parser.add_argument(
-        "--weight-type",
-        choices=["qint8", "quint8"],
-        default="qint8",
-        help="Тип ваг INT8 (qint8 — симетричні ваги, рекомендовано для ARM64 NEON)",
-    )
-    parser.add_argument(
-        "--activation-type",
-        choices=["quint8", "qint8"],
-        default="quint8",
-        help="Тип активацій для static PTQ (quint8 широко сумісний; qint8 — для ARMv8.2+ DotProd)",
-    )
-    parser.add_argument(
-        "--calib-method",
-        choices=["minmax", "entropy", "percentile"],
-        default="minmax",
-        help="Метод оцінки діапазонів активацій",
-    )
-    parser.add_argument("--no-per-channel", action="store_true", help="Вимкнути per-channel квантизацію ваг")
-    parser.add_argument("--reduce-range", action="store_true", help="Звузити діапазон до 7 біт (проти переповнення)")
-    parser.add_argument("--skip-preprocess", action="store_true", help="Пропустити quant_pre_process")
-    parser.add_argument(
-        "--no-protect-head",
-        action="store_true",
-        help="НЕ виключати вузли пост-обробки голови детекції (може знизити точність боксів)",
-    )
-    parser.add_argument(
-        "--exclude-final-convs",
-        action="store_true",
-        help="Додатково залишити у FP32 фінальний шар Conv голови (краща точність, трохи повільніше)",
-    )
-    parser.add_argument(
-        "--exclude-nodes",
-        default="",
-        help="Додаткові імена вузлів через кому для виключення з квантизації",
-    )
-    parser.add_argument(
-        "--list-nodes",
-        action="store_true",
-        help="Показати знайдені вузли голови та вийти без квантизації",
-    )
-    return parser.parse_args()
-
-
-def _resolve_quant_type(name: str):
-    from onnxruntime.quantization import QuantType
-    return QuantType.QInt8 if name == "qint8" else QuantType.QUInt8
-
-
-def _resolve_quant_format(name: str):
-    from onnxruntime.quantization import QuantFormat
-    return QuantFormat.QDQ if name == "qdq" else QuantFormat.QOperator
-
-
-def _resolve_calib_method(name: str):
-    from onnxruntime.quantization import CalibrationMethod
-    return {
-        "minmax": CalibrationMethod.MinMax,
-        "entropy": CalibrationMethod.Entropy,
-        "percentile": CalibrationMethod.Percentile,
-    }[name]
-
-
-def _default_output_path(input_path: Path, mode: str) -> Path:
-    suffix = {
-        "static": "_int8_static",
-        "dynamic": "_int8_dynamic",
-        "fp16": "_fp16",
-    }[mode]
-    return input_path.with_name(f"{input_path.stem}{suffix}.onnx")
+    p = argparse.ArgumentParser(description="Квантизація YOLO ONNX (static INT8 QDQ / dynamic INT8 / FP16)")
+    p.add_argument("--input", required=True, help="FP32 модель, напр. models/yolov8n.onnx")
+    p.add_argument("--output", default=None, help="Результат (за замовчуванням <input>_int8_static.onnx тощо)")
+    p.add_argument("--mode", choices=["static", "dynamic", "fp16"], default="static")
+    p.add_argument("--calib-dir", default="data/calib", help="Папка з калібрувальними зображеннями")
+    p.add_argument("--max-calib", type=int, default=64,
+                   help="Макс. кількість кадрів (рівномірна вибірка). Для percentile/entropy беріть 16-32: "
+                        "вони тримають гістограми всіх тензорів у RAM")
+    p.add_argument("--allow-synthetic-calib", action="store_true", help="ЛИШЕ smoke-тест: випадкові кадри")
+    p.add_argument("--imgsz", type=int, default=None, help="Розмір входу (за замовчуванням із моделі/meta.json)")
+    p.add_argument("--format", choices=["qdq", "qoperator"], default="qdq")
+    p.add_argument("--weight-type", choices=["qint8", "quint8"], default="qint8")
+    p.add_argument("--activation-type", choices=["quint8", "qint8"], default="quint8",
+                   help="Тип активацій. Який швидший на вашому CPU — міряйте benchmark.py, не гадайте")
+    p.add_argument("--calib-method", choices=["minmax", "entropy", "percentile"], default="minmax")
+    p.add_argument("--no-per-channel", action="store_true", help="Вимкнути per-channel квантизацію ваг")
+    p.add_argument("--reduce-range", action="store_true", help="7-бітний діапазон ваг (для старих x86 без VNNI)")
+    p.add_argument("--skip-preprocess", action="store_true", help="Пропустити quant_pre_process")
+    p.add_argument("--protect", choices=["none", "tail", "tail+final"], default="tail",
+                   help="Які вузли голови лишити у FP32 (див. docstring)")
+    p.add_argument("--exclude-nodes", default="", help="Додаткові імена вузлів через кому")
+    p.add_argument("--list-nodes", action="store_true", help="Показати вузли, що лишаться FP32, і вийти")
+    return p.parse_args()
 
 
 def main() -> None:
     args = parse_args()
     in_path = Path(args.input)
     if not in_path.exists():
-        raise FileNotFoundError(f"Вхідна модель не знайдена: {in_path}")
-
-    out_path = Path(args.output) if args.output else _default_output_path(in_path, args.mode)
+        raise SystemExit(f"Вхідна модель не знайдена: {in_path}")
+    suffix = {"static": "_int8_static", "dynamic": "_int8_dynamic", "fp16": "_fp16"}[args.mode]
+    out_path = Path(args.output) if args.output else in_path.with_name(f"{in_path.stem}{suffix}.onnx")
     out_path.parent.mkdir(parents=True, exist_ok=True)
-
-    meta = read_model_meta(in_path)
-    imgsz = int(args.imgsz) if args.imgsz is not None else int(meta.get("imgsz", 640))
 
     try:
         import onnx
     except ImportError as exc:
-        raise SystemExit(
-            "Пакет onnx не встановлено. Виконайте квантизацію з середовища export-env:\n"
-            "  ~/export-env/bin/pip install -r requirements-export.txt"
-        ) from exc
+        raise SystemExit("Потрібен пакет onnx: запускайте з export-env (requirements-export.txt)") from exc
 
-    onnx_model = onnx.load(str(in_path))
-    input_name = onnx_model.graph.input[0].name
+    meta = read_model_meta(in_path)
+    manual = [n.strip() for n in args.exclude_nodes.split(",") if n.strip()]
 
-    auto_excluded: List[str] = []
-    if not args.no_protect_head:
-        auto_excluded = find_head_nodes_to_exclude(
-            onnx_model, exclude_final_convs=args.exclude_final_convs
-        )
-    manual_excluded = [n.strip() for n in args.exclude_nodes.split(",") if n.strip()]
-    nodes_to_exclude = sorted(set(auto_excluded) | set(manual_excluded))
-
-    if args.list_nodes:
-        print(f"[INFO] Загалом вузлів у моделі: {len(onnx_model.graph.node)}")
-        print(f"[INFO] Автоматично захищені вузли голови ({len(auto_excluded)}):")
-        for name in auto_excluded:
-            print("  -", name)
-        return
-
-    if args.mode == "fp16":
-        try:
-            from onnxconverter_common import float16
-        except ImportError as exc:
-            raise SystemExit(
-                "Для режиму --mode fp16 встановіть onnxconverter-common:\n"
-                "  ~/export-env/bin/pip install onnxconverter-common"
-            ) from exc
-
-        print(f"[INFO] Конвертація у FP16 (keep_io_types=True): {in_path} -> {out_path}")
-        model_fp16 = float16.convert_float_to_float16(onnx_model, keep_io_types=True)
-        onnx.save(model_fp16, str(out_path))
-    else:
-        try:
-            from onnxruntime.quantization import quantize_dynamic, quantize_static
-        except ImportError as exc:
-            raise SystemExit(
-                "Пакет onnxruntime не встановлено. Використовуйте ~/export-env/bin/python."
-            ) from exc
-
-        weight_type = _resolve_quant_type(args.weight_type)
-
-        if args.mode == "dynamic":
-            print(
-                f"[INFO] Dynamic INT8 квантизація: {in_path} -> {out_path} | "
-                f"weight={args.weight_type}, per_channel={not args.no_per_channel}, "
-                f"excluded={len(nodes_to_exclude)}"
-            )
-            quantize_dynamic(
-                model_input=str(in_path),
-                model_output=str(out_path),
-                weight_type=weight_type,
-                per_channel=not args.no_per_channel,
-                reduce_range=args.reduce_range,
-                nodes_to_exclude=nodes_to_exclude or None,
-            )
-        else:
-            calib_files = list_calib_images(Path(args.calib_dir), args.max_calib)
-            synthetic_count = 0
-            if not calib_files:
-                if not args.allow_synthetic_calib:
-                    raise SystemExit(
-                        f"Папка калібрування '{args.calib_dir}' порожня!\n"
-                        "Зберіть 50–100 реальних кадрів командою:\n"
-                        "  python scripts/collect_calib.py --count 80\n"
-                        "або (лише для перевірки працездатності) додайте --allow-synthetic-calib."
-                    )
-                print(
-                    "[WARN] Використовуються СИНТЕТИЧНІ випадкові кадри для калібрування! "
-                    "Це підходить лише для smoke-тесту — точність детекції буде низькою."
-                )
-                synthetic_count = 16
-            else:
-                print(f"[INFO] Знайдено {len(calib_files)} реальних кадрів калібрування у {args.calib_dir}")
-
-            work_input = in_path
-            temp_file_path: Optional[Path] = None
+    with tempfile.TemporaryDirectory(prefix="yolo_quant_") as tmp:
+        work = in_path
+        if args.mode != "fp16" and not args.skip_preprocess:
             try:
-                if not args.skip_preprocess:
-                    try:
-                        from onnxruntime.quantization.shape_inference import quant_pre_process
+                from onnxruntime.quantization.shape_inference import quant_pre_process
+                work = Path(tmp) / "preproc.onnx"
+                quant_pre_process(str(in_path), str(work), skip_symbolic_shape=True)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[WARN] quant_pre_process не вдався ({exc}); працюю з вихідним графом.")
+                work = in_path
 
-                        import os
-                        fd, tmp_name = tempfile.mkstemp(suffix="_preproc.onnx")
-                        os.close(fd)
-                        Path(tmp_name).unlink(missing_ok=True)
-                        temp_file_path = Path(tmp_name)
-                        print("[INFO] Запуск quant_pre_process (shape inference & graph optimization)...")
-                        quant_pre_process(str(in_path), str(temp_file_path), skip_symbolic_shape=True)
-                        work_input = temp_file_path
-                        # Оновлюємо input_name та імена вузлів голови після препроцесингу
-                        pre_model = onnx.load(str(work_input))
-                        input_name = pre_model.graph.input[0].name
-                        if not args.no_protect_head:
-                            auto_excluded = find_head_nodes_to_exclude(
-                                pre_model, exclude_final_convs=args.exclude_final_convs
-                            )
-                            nodes_to_exclude = sorted(set(auto_excluded) | set(manual_excluded))
-                    except Exception as exc:
-                        print(f"[WARN] quant_pre_process не вдався ({exc}); продовжую без нього.")
-                        work_input = in_path
+        model = onnx.load(str(work))
+        inp = model.graph.input[0]
+        input_name = inp.name
+        dims = [d.dim_value for d in inp.type.tensor_type.shape.dim]
+        imgsz = int(args.imgsz or (dims[2] if len(dims) == 4 and dims[2] > 0 else meta.get("imgsz", 640)))
+        if args.imgsz and len(dims) == 4 and dims[2] > 0 and dims[2] != args.imgsz:
+            raise SystemExit(f"--imgsz {args.imgsz} не збігається зі статичним входом моделі {dims[2]}")
 
-                reader = build_calibration_reader(
-                    image_paths=calib_files,
-                    input_name=input_name,
-                    imgsz=imgsz,
-                    synthetic_count=synthetic_count,
-                )
+        auto = find_head_nodes_to_exclude(model, args.protect)
+        nodes_to_exclude = sorted(set(auto) | set(manual))
+        if args.list_nodes:
+            print(f"[INFO] Вузлів у графі: {len(model.graph.node)}; FP32 лишаться {len(nodes_to_exclude)}:")
+            by_name = {n.name: n for n in model.graph.node}
+            for name in nodes_to_exclude:
+                print(f"  - {by_name[name].op_type:10s} {name}" if name in by_name else f"  - {name}")
+            return
 
-                act_type = _resolve_quant_type(args.activation_type)
-                q_format = _resolve_quant_format(args.format)
-                c_method = _resolve_calib_method(args.calib_method)
-
-                print(
-                    f"[INFO] Static INT8 PTQ: {work_input.name} -> {out_path} | "
-                    f"format={args.format}, w={args.weight_type}, a={args.activation_type}, "
-                    f"calib={args.calib_method}, per_channel={not args.no_per_channel}, "
-                    f"excluded_head_nodes={len(nodes_to_exclude)}"
-                )
+        if args.mode == "fp16":
+            try:
+                from onnxconverter_common import float16
+            except ImportError as exc:
+                raise SystemExit("Для fp16: pip install onnxconverter-common") from exc
+            print("[INFO] FP16 (keep_io_types=True). Увага: на більшості CPU це НЕ прискорює, лише зменшує файл.")
+            onnx.save(float16.convert_float_to_float16(model, keep_io_types=True), str(out_path))
+        else:
+            from onnxruntime.quantization import (CalibrationMethod, QuantFormat, QuantType,
+                                                  quantize_dynamic, quantize_static)
+            wt = QuantType.QInt8 if args.weight_type == "qint8" else QuantType.QUInt8
+            if args.mode == "dynamic":
+                print("[WARN] Dynamic INT8 для Conv-мереж часто повільніший за FP32 і може не завантажитись у "
+                      "cv2.dnn (ConvInteger). Для YOLO використовуйте static.")
+                quantize_dynamic(str(work), str(out_path), weight_type=wt, per_channel=not args.no_per_channel,
+                                 reduce_range=args.reduce_range, nodes_to_exclude=nodes_to_exclude or None)
+            else:
+                files = list_calib_images(Path(args.calib_dir), args.max_calib)
+                synthetic = 0
+                if not files:
+                    if not args.allow_synthetic_calib:
+                        raise SystemExit(
+                            f"Папка калібрування '{args.calib_dir}' порожня.\n"
+                            "  python scripts/fetch_calib_coco128.py        # 128 різноманітних кадрів COCO\n"
+                            "  python scripts/collect_calib.py --count 40   # + кадри вашої камери\n"
+                            "(лише для smoke-тесту: --allow-synthetic-calib)")
+                    print("[WARN] СИНТЕТИЧНІ кадри: точність детекції буде низькою, це лише перевірка працездатності.")
+                    synthetic = 16
+                else:
+                    print(f"[INFO] Калібрування на {len(files)} кадрах із {args.calib_dir}")
+                method = {"minmax": CalibrationMethod.MinMax, "entropy": CalibrationMethod.Entropy,
+                          "percentile": CalibrationMethod.Percentile}[args.calib_method]
+                print(f"[INFO] Static INT8 {args.format}: w={args.weight_type} a={args.activation_type} "
+                      f"calib={args.calib_method} per_channel={not args.no_per_channel} "
+                      f"protect={args.protect} (FP32 вузлів: {len(nodes_to_exclude)})")
                 quantize_static(
-                    model_input=str(work_input),
-                    model_output=str(out_path),
-                    calibration_data_reader=reader,
-                    quant_format=q_format,
-                    activation_type=act_type,
-                    weight_type=weight_type,
-                    per_channel=not args.no_per_channel,
-                    reduce_range=args.reduce_range,
-                    calibrate_method=c_method,
-                    nodes_to_exclude=nodes_to_exclude or None,
+                    model_input=str(work), model_output=str(out_path),
+                    calibration_data_reader=build_calibration_reader(files, input_name, imgsz, synthetic),
+                    quant_format=QuantFormat.QDQ if args.format == "qdq" else QuantFormat.QOperator,
+                    activation_type=QuantType.QInt8 if args.activation_type == "qint8" else QuantType.QUInt8,
+                    weight_type=wt, per_channel=not args.no_per_channel, reduce_range=args.reduce_range,
+                    calibrate_method=method, nodes_to_exclude=nodes_to_exclude or None,
                 )
-            finally:
-                if temp_file_path is not None and temp_file_path.exists():
-                    temp_file_path.unlink(missing_ok=True)
 
-    # Оновлюємо meta.json поруч із новою моделлю
     new_meta = dict(meta)
     new_meta.update({
         "imgsz": imgsz,
         "precision": "fp16" if args.mode == "fp16" else "int8",
         "quant_mode": args.mode,
         "quant_format": args.format if args.mode == "static" else None,
-        "weight_type": args.weight_type if args.mode != "fp16" else "fp16",
+        "weight_type": None if args.mode == "fp16" else args.weight_type,
         "activation_type": args.activation_type if args.mode == "static" else None,
-        "excluded_nodes_count": len(nodes_to_exclude) if args.mode != "fp16" else 0,
-        "source_model": str(in_path),
+        "calib_method": args.calib_method if args.mode == "static" else None,
+        "protect": args.protect,
+        "fp32_nodes": 0 if args.mode == "fp16" else len(nodes_to_exclude),
+        "source_model": in_path.name,
     })
-    meta_out = out_path.with_suffix(".meta.json")
-    meta_out.write_text(json.dumps(new_meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-
-    in_mb = in_path.stat().st_size / (1024 * 1024)
-    out_mb = out_path.stat().st_size / (1024 * 1024)
-    ratio = in_mb / max(out_mb, 1e-6)
-    print(f"[DONE] {in_mb:.2f} МБ -> {out_mb:.2f} МБ (стиснення {ratio:.2f}x) | мета: {meta_out}")
+    out_path.with_suffix(".meta.json").write_text(
+        json.dumps(new_meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    a, b = in_path.stat().st_size / 2**20, out_path.stat().st_size / 2**20
+    print(f"[DONE] {a:.2f} МБ -> {b:.2f} МБ ({a / max(b, 1e-6):.2f}x) | {out_path}")
+    print("[NEXT] Обов'язково перевірте точність: python scripts/benchmark.py --models "
+          f"{in_path} {out_path} --images data/eval")
 
 
 if __name__ == "__main__":

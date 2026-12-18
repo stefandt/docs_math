@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Optional
 
 import cv2
+import numpy as np
 
 from src.capture import create_capture
 from src.detector import create_detector, load_class_names
@@ -14,7 +15,7 @@ from src.draw import draw_detections, draw_hud
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="YOLO ONNX інференс у реальному часі (OpenCV 5.1 ENGINE_ORT + V4L2/FFmpeg/GStreamer)"
+        description="YOLO ONNX інференс у реальному часі через OpenCV cv2.dnn (камера / відео / фото / RTSP)"
     )
     parser.add_argument("--model", default="models/yolov8n.onnx", help="Шлях до .onnx моделі")
     parser.add_argument(
@@ -35,19 +36,27 @@ def parse_args() -> argparse.Namespace:
         "--imgsz",
         type=int,
         default=None,
-        help="Розмір входу YOLO (за замовчуванням береться з .meta.json або 640)",
+        help="Розмір входу YOLO. Зазвичай не потрібен: береться зі статичної форми моделі; "
+        "якщо задано і не збігається — помилка",
     )
     parser.add_argument(
         "--runtime",
         choices=["opencv", "onnxruntime"],
         default="opencv",
-        help="opencv (вбудований ENGINE_ORT/ENGINE_OPENCV) або прямий пакет onnxruntime",
+        help="opencv (cv2.dnn) або прямий пакет onnxruntime (для порівняння)",
     )
     parser.add_argument(
         "--dnn-engine",
         choices=["auto", "ort", "opencv"],
         default="auto",
-        help="Рушій всередині OpenCV 5.1 cv2.dnn (ігнорується для --runtime onnxruntime)",
+        help="Рушій cv2.dnn: auto (=ENGINE_OPENCV у 5.1), opencv, ort (лише якщо OpenCV зібрано з "
+        "-DWITH_ONNXRUNTIME=ON, інакше буде помилка). Ігнорується для --runtime onnxruntime",
+    )
+    parser.add_argument("--threads", type=int, default=0, help="Кількість CPU-потоків (0 = за замовчуванням рушія)")
+    parser.add_argument(
+        "--pixel-format",
+        default="mjpg",
+        help="Формат камери: mjpg (за замовчуванням; потрібен у WSL2+usbipd), yuyv/raw або none",
     )
     parser.add_argument("--conf", type=float, default=0.25, help="Поріг впевненості")
     parser.add_argument("--iou", type=float, default=0.45, help="Поріг IoU для NMS")
@@ -59,7 +68,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--headless", action="store_true", help="Не відкривати вікно cv2.imshow")
     parser.add_argument("--max-frames", type=int, default=0, help="Зупинитися після N кадрів (0 = без ліміту)")
-    parser.add_argument("--save", default=None, help="Зберегти останній кадр у файл (напр. output.jpg)")
+    parser.add_argument("--save", default=None, help="Зберегти ОСТАННІЙ оброблений кадр (зручно для --source фото)")
+    parser.add_argument("--warmup", type=int, default=2, help="Прогрівальні інференси до вимірювань (не рахуються)")
     parser.add_argument("--record", default=None, help="Записати відео з боксами (напр. output.mp4)")
     return parser.parse_args()
 
@@ -68,15 +78,19 @@ def main() -> None:
     args = parse_args()
 
     class_names = load_class_names(args.classes)
-    detector = create_detector(
-        model_path=args.model,
-        runtime=args.runtime,
-        dnn_engine=args.dnn_engine,
-        imgsz=args.imgsz,
-        conf_thres=args.conf,
-        iou_thres=args.iou,
-        class_names=class_names,
-    )
+    try:
+        detector = create_detector(
+            model_path=args.model,
+            runtime=args.runtime,
+            dnn_engine=args.dnn_engine,
+            imgsz=args.imgsz,
+            conf_thres=args.conf,
+            iou_thres=args.iou,
+            class_names=class_names,
+            threads=args.threads,
+        )
+    except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        raise SystemExit(f"[ERROR] {exc}") from None
     print(
         f"[Model] {args.model} | imgsz={detector.imgsz} | "
         f"runtime={detector.runtime_name} | {detector.backend_desc}"
@@ -89,6 +103,7 @@ def main() -> None:
         height=args.height,
         fps=args.fps,
         threaded=args.threaded,
+        pixel_format=args.pixel_format,
     )
 
     writer: Optional[cv2.VideoWriter] = None
@@ -98,6 +113,9 @@ def main() -> None:
     if show_window:
         cv2.namedWindow(window_title, cv2.WINDOW_NORMAL)
 
+    infer_times: list[float] = []
+    t_start: Optional[float] = None
+    record_fps = float(args.fps)  # уточнюється за виміряним FPS (див. нижче)
     prev_t = time.perf_counter()
     fps_smooth = 0.0
     frame_idx = 0
@@ -113,7 +131,14 @@ def main() -> None:
                     print(f"[INFO] Потік завершено після {frame_idx} кадрів.")
                 break
 
+            if frame_idx == 0:
+                for _ in range(max(0, args.warmup)):
+                    detector.infer(frame)  # прогрів: перший виклик у ORT/OpenCV значно повільніший
+                t_start = time.perf_counter()
+                prev_t = t_start
+
             detections, infer_ms = detector.infer(frame)
+            infer_times.append(infer_ms)
 
             now = time.perf_counter()
             inst_fps = 1.0 / max(now - prev_t, 1e-6)
@@ -137,7 +162,12 @@ def main() -> None:
                 if writer is None:
                     h, w = frame.shape[:2]
                     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-                    writer = cv2.VideoWriter(args.record, fourcc, max(1.0, float(args.fps)), (w, h))
+                    # Реальний FPS обробки, а не бажаний FPS камери, інакше відео відтворюється надто швидко
+                    if cap.is_live and fps_smooth > 0:
+                        record_fps = fps_smooth
+                    elif not cap.is_live and hasattr(cap, "cap"):
+                        record_fps = cap.cap.get(cv2.CAP_PROP_FPS) or record_fps
+                    writer = cv2.VideoWriter(args.record, fourcc, max(1.0, record_fps), (w, h))
                 writer.write(frame)
 
             if args.headless:
@@ -157,6 +187,14 @@ def main() -> None:
     except KeyboardInterrupt:
         print("\n[INFO] Зупинено користувачем (Ctrl+C).")
     finally:
+        if infer_times:
+            arr = np.asarray(infer_times)
+            total = max(time.perf_counter() - (t_start or time.perf_counter()), 1e-9)
+            print(
+                f"[Summary] кадрів={len(arr)} | infer mean={arr.mean():.1f} мс, "
+                f"p50={np.percentile(arr, 50):.1f}, p95={np.percentile(arr, 95):.1f} | "
+                f"наскрізний FPS={len(arr) / total:.1f}"
+            )
         if args.save and last_frame is not None:
             out_path = Path(args.save)
             out_path.parent.mkdir(parents=True, exist_ok=True)

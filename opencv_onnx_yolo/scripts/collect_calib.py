@@ -28,7 +28,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--width", type=int, default=640)
     parser.add_argument("--height", type=int, default=480)
     parser.add_argument("--fps", type=int, default=30)
-    parser.add_argument("--headless", action="store_true", help="Автоматично зберігати без вікна")
+    parser.add_argument("--headless", action="store_true", help="Без вікна; зберігає автоматично кожні --interval с")
+    parser.add_argument("--auto", action="store_true", help="У вікні теж зберігати автоматично (за замовчуванням лише SPACE)")
     return parser.parse_args()
 
 
@@ -64,7 +65,7 @@ def main() -> None:
 
     print(
         f"[INFO] Збираємо {args.count} кадрів у {out_dir}. "
-        "Змінюйте ракурс, освітлення та об'єкти в кадрі для точнішої INT8-квантизації!"
+        "Змінюйте ракурс, освітлення та об'єкти. Краще змішати з COCO128: scripts/fetch_calib_coco128.py"
     )
 
     try:
@@ -102,7 +103,7 @@ def main() -> None:
                     break
                 if key == ord(" "):
                     should_save = True
-                elif not is_video_file and args.interval > 0 and now - last_save >= args.interval:
+                elif args.auto and not is_video_file and args.interval > 0 and now - last_save >= args.interval:
                     should_save = True
 
             if should_save:

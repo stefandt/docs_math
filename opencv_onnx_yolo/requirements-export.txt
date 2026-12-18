@@ -1,14 +1,6 @@
-# ВАЖЛИВО: встановлюйте ці пакети в ОКРЕМЕ віртуальне середовище (наприклад export-env),
-# щоб залежність ultralytics НЕ перезаписала вашу кастомну збірку OpenCV 5.1 у onnx-env!
-#
-#   python3 -m venv ~/export-env
-#   ~/export-env/bin/pip install -r requirements-export.txt
-#
+# Ізольоване середовище ЛИШЕ для scripts/export_yolo.py (тягне torch і opencv-python з PyPI —
+# тому ніколи не ставте це у середовище з вашою збіркою OpenCV).
+#   python3 -m venv ~/export-env && ~/export-env/bin/pip install -r requirements-export.txt
 ultralytics>=8.3.0
 onnx>=1.16.0
-onnxruntime>=1.20.0
 onnxslim>=0.1.31
-numpy>=1.24.0
-opencv-python-headless>=4.9.0
-# Опціонально, лише для режиму --mode fp16 у scripts/quantize_onnx.py:
-# onnxconverter-common>=1.14.0

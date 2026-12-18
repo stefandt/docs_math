@@ -97,10 +97,8 @@ def preprocess_image(
     робочого інференсу, щоб уникнути розбіжності препроцесингу.
     """
     padded_bgr, info = letterbox(image_bgr, new_shape=imgsz)
-    rgb = cv2.cvtColor(padded_bgr, cv2.COLOR_BGR2RGB)
-    blob = rgb.astype(np.float32) * (1.0 / 255.0)
-    blob = np.transpose(blob, (2, 0, 1))  # HWC -> CHW
-    blob = np.expand_dims(blob, axis=0)   # CHW -> NCHW
+    # blobFromImage: BGR->RGB (swapRB), масштаб 1/255, HWC->NCHW float32 одним викликом
+    blob = cv2.dnn.blobFromImage(padded_bgr, scalefactor=1.0 / 255.0, swapRB=True, crop=False)
     return np.ascontiguousarray(blob), info
 
 

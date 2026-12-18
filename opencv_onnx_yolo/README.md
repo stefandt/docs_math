@@ -1,6 +1,8 @@
-# YOLO + OpenCV 5.1 ONNX Runtime (`ENGINE_ORT`) для WSL2 ARM64
+# YOLO + OpenCV 5.1 (ONNX) для WSL2 ARM64: експорт, INT8-квантизація, запуск
 
-Готовий проєкт для експорту, **INT8-квантизації** та запуску **YOLOv8n** у реальному часі через кастомну збірку **OpenCV 5.1** із вбудованим **ONNX Runtime (`ENGINE_ORT`)** і трьома рушіями захоплення камери (`v4l2`, `ffmpeg`, `gstreamer`).
+Проєкт експортує **YOLOv8n** (або YOLO11n) у ONNX, квантизує в **INT8** і запускає через `cv2.dnn` вашої власної збірки **OpenCV 5.1**. Рушій `ENGINE_ORT` (вбудований ONNX Runtime) вмикається явно прапорцем `--dnn-engine ort`. Захоплення камери: `v4l2`, `ffmpeg`, `gstreamer`.
+
+
 
 ***
 
@@ -10,13 +12,13 @@
 
 | Спосіб | Що отримуєте | Обмеження | Коли брати |
 | :----- | :----------- | :-------- | :--------- |
-| `pip install opencv-python` | готовий модуль Python | без CUDA; GStreamer зазвичай вимкнений; немає C++ заголовків | швидкий прототип |
+| `pip install opencv-python` | готовий модуль Python | без CUDA; GStreamer зазвичай вимкнений; немає C++ заголовків; **без ONNX Runtime** (`ONNX Runtime: NO`) | швидкий прототип |
 | `apt install libopencv-dev` | C++ пакети дистрибутива | версія дистрибутива, часто 4.x | не потрібні нові можливості |
 | **збірка з сирців** | потрібна версія та набір бекендів |  | **GStreamer, ONNX Runtime, CUDA** |
 
 > Не змішуйте власну збірку з пакетом `opencv-python` в одному середовищі: пакет із PyPI може перекрити вашу кастомну бібліотеку.
 
-### 1\. Залежності
+### 1. Залежності
 
 ```bash
 sudo apt update
@@ -31,7 +33,7 @@ sudo apt install -y build-essential cmake ninja-build git pkg-config \
   python3-dev python3-numpy python3-venv
 ```
 
-### 2\. Сирці
+### 2. Сирці
 
 Версії `opencv` та `opencv_contrib` повинні мати однаковий тег (`5.1.0`):
 
@@ -42,7 +44,7 @@ git clone --depth 1 --branch 5.1.0 https://github.com/opencv/opencv_contrib.git 
 ls opencv_contrib-5.1/modules | head   # список не має бути порожнім
 ```
 
-### 3\. Конфігурація\, компіляція та встановлення
+### 3. Конфігурація, компіляція та встановлення
 
 ```bash
 cmake -S opencv-5.1 -B build-ort -G Ninja \
@@ -76,7 +78,7 @@ sudo ldconfig
 
 `BUILD_LIST` не задавайте — він обмежує набір модулів. Після видалення каталогу `build-ort` передавайте всі прапорці повторно.
 
-### 4\. Перевірка збірки
+### 4. Перевірка збірки
 
 ```bash
 cd /tmp
@@ -86,13 +88,15 @@ python3 -c "import cv2; print(cv2.getBuildInformation())" \
 ls /usr/local/include/opencv5/opencv2/videoio.hpp
 ```
 
-Якщо під час запуску Python з'явиться `libonnxruntime.so: cannot open shared object file`, додайте шлях до `lib` зі збірки ORT:
+У виводі шукайте `ONNX Runtime: YES`. Саме цей рядок, а не наявність константи `cv2.dnn.ENGINE_ORT`, показує, що ORT справді вбудовано: константа є навіть у pip-колесах без ORT.
+
+Якщо під час запуску Python з'явиться `libonnxruntime.so: cannot open shared object file`, додайте шлях до `lib` зі збірки ORT (підставте свій користувач і версію ORT):
 
 ```bash
-export LD_LIBRARY_PATH=/home/user/build-ort/3rdparty/onnxruntime/onnxruntime-linux-aarch64-1.25.1/lib:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=$HOME/build-ort/3rdparty/onnxruntime/onnxruntime-linux-aarch64-<версія>/lib:$LD_LIBRARY_PATH
 ```
 
-### 5\. Інші пристрої \(довідково\)
+### 5. Інші пристрої (довідково)
 
 * **Raspberry Pi (64 біт):** ті самі кроки, компілюйте з `-j2`. Для CSI-камери додайте пакет `gstreamer1.0-libcamera`.
 * **Jetson:** для CUDA-рушія OpenCV додайте `-DWITH_CUDA=ON -DWITH_CUDNN=ON -DOPENCV_DNN_CUDA=ON` (потрібні CUDA, cuDNN і `opencv_contrib`; конфігурація для OpenCV 5.1 на Jetson тут окремо не перевірялася).
@@ -128,7 +132,7 @@ export LD_LIBRARY_PATH=/home/user/build-ort/3rdparty/onnxruntime/onnxruntime-lin
     export OPENCV_FFMPEG_CAPTURE_OPTIONS="rtsp_transport;tcp"
     ```
 
-    > Ключ `input_format` у `OPENCV_FFMPEG_CAPTURE_OPTIONS` OpenCV трактує як назву демуксера, а не як формат пікселів камери — тому `input_format;mjpeg` для `/dev/video0` не працює.
+    > Ключ `input_format` у `OPENCV_FFMPEG_CAPTURE_OPTIONS` OpenCV трактує як назву демуксера, а не як формат пікселів камери — тому `input_format;mjpeg` для `/dev/video0` не працює. У проєкті для цього є окремий рушій `--engine ffmpeg` (дочірній процес `ffmpeg`).
 * **GStreamer (конвеєри):** для живих джерел `drop=true max-buffers=1 sync=false` залишає лише найсвіжіший кадр (для файлів `drop=true` не ставити):
     * *RTSP (H.264, програмний декодер):* `rtspsrc location=rtsp://host:554/stream latency=100 ! decodebin ! videoconvert ! video/x-raw,format=BGR ! appsink drop=true max-buffers=1 sync=false`
     * *RTSP на Jetson (апаратний H.264):* `rtspsrc location=rtsp://host:554/stream latency=100 ! rtph264depay ! h264parse ! nvv4l2decoder ! nvvidconv ! video/x-raw,format=BGRx ! videoconvert ! video/x-raw,format=BGR ! appsink drop=true max-buffers=1 sync=false`
@@ -176,7 +180,7 @@ export LD_LIBRARY_PATH=/home/user/build-ort/3rdparty/onnxruntime/onnxruntime-lin
 > ffmpeg -list_devices true -f dshow -i dummy
 > ffmpeg -f dshow -video_size 640x480 -framerate 30 `
 >   -i video="CAMERA NAME" -c:v mjpeg -q:v 5 `
->   -f mpjpeg -listen 1 [http://0.0.0.0:8090/video](http://0.0.0.0:8090/video)
+>   -f mpjpeg -listen 1 http://0.0.0.0:8090/video
 > ```
 >
 > У WSL2 такий потік відкривається через `CAP_FFMPEG` за адресою `http://IP_WINDOWS:8090/video` (IP хоста Windows повертає `ip route show default`). Оскільки потік не має пароля, не відкривайте порт у публічних мережах.
@@ -185,13 +189,23 @@ export LD_LIBRARY_PATH=/home/user/build-ort/3rdparty/onnxruntime/onnxruntime-lin
 
 ### Чому режим `MJPEG` (пропускна здатність USB)
 
-Для **нестисненого** відеопотоку швидкість передачі даних $R$ (байт/с) та максимальна теоретична частота кадрів $f\_{\\max}$ на шині визначаються формулами:
+Що входить у формули (одиниці, форма, діапазон):
 
-$$R = W \\cdot H \\cdot b \\cdot f, \\qquad f\_{\\max} = \\frac{U}{W \\cdot H \\cdot b}$$
+| Символ | Зміст | Тип / форма | Типовий діапазон |
+| :----- | :---- | :---------- | :--------------- |
+| $W$ | ширина кадру, пікселі | скаляр, ціле | 320…1920 |
+| $H$ | висота кадру, пікселі | скаляр, ціле | 240…1080 |
+| $b$ | байтів на піксель (`YUYV`: 2, `BGR`: 3) | скаляр, ціле | 1…4 |
+| $f$ | частота кадрів камери, кадр/с | скаляр | 1…60 |
+| $U$ | максимальна смуга ізохронної кінцевої точки USB 2.0 High Speed, **константа** $24{,}576\times10^6$ байт/с (≈ `196,6 Мбіт/с`) | скаляр | фіксоване |
+| $R$ | потрібна швидкість нестисненого потоку, байт/с | скаляр, $R \ge 0$ | 0…$10^8$ |
+| $f_{\max}$ | максимальна частота кадрів, яку витримує шина, кадр/с | скаляр, $f_{\max} > 0$ | 1…100 |
 
-де $W, H$ — ширина та висота кадру (пікселі), $b$ — байтів на піксель (`YUYV`: $b = 2$, `BGR`: $b = 3$), $f$ — частота кадрів (1/с), а $U = 24{,}576 \\times 10^6$ байт/с (\~`196,6 Мбіт/с`) — максимальна доступна смуга ізохронної кінцевої точки **USB 2.0 High Speed**.
+Для **нестисненого** відеопотоку:
 
-| Режим `YUYV` ($b = 2$) | $R$ при `30 FPS`, МБ/с | $R$ при `30 FPS`, Мбіт/с | Теоретичне $f\_{\\max}$ на USB 2.0 |
+$$R = W \cdot H \cdot b \cdot f, \qquad f_{\max} = \frac{U}{W \cdot H \cdot b}$$
+
+| Режим `YUYV` ($b = 2$) | $R$ при `30 FPS`, МБ/с | $R$ при `30 FPS`, Мбіт/с | Теоретичне $f_{\max}$ на USB 2.0 |
 | :------------------- | :------------------: | :--------------------: | :------------------------------: |
 | `640×480` | `18,4` | `147` | `40,0 FPS` |
 | `1280×720` | `55,3` | `442` | `13,3 FPS` |
@@ -200,24 +214,33 @@ $$R = W \\cdot H \\cdot b \\cdot f, \\qquad f\_{\\max} = \\frac{U}{W \\cdot H \\
 **Чому обрано саме `MJPEG` (`MJPG`), а не `YUYV`:**
 
 1. На роздільностях `1280×720` і `1920×1080` нестиснений `YUYV` при `30 FPS` фізично перевищує межу ізохронної передачі USB 2.0 (`24,6 МБ/с`).
-2. Навіть у режимі **`640×480`** (де `YUYV` теоретично вкладається у смугу USB 2.0: `18,4 МБ/с` проти `24,6 МБ/с`), при прокиданні через віртуалізований TCP/IP-стек **`usbipd-win` + `vhci_hcd`** цей потік дає втрату пакетів, помилки `corrupted data` і проблему, коли на екрані видно лише верхні \~10-60% кадру.
+2. У режимі **`640×480`** `YUYV` теоретично вкладається у смугу USB 2.0 (`18,4 МБ/с` проти `24,6 МБ/с`), але у вашому випадку при прокиданні через **`usbipd-win` + `vhci_hcd`** він давав помилки `corrupted data` і видимі лише верхні ~10–60 % кадру. Найімовірніше, причина у віртуалізованому USB-тракті, але точну причину не з'ясовано (її не перевіряли `v4l2-ctl --stream-mmap` для `YUYV`); з `MJPG` проблема зникла.
 3. **`MJPEG`** стискає кожен кадр апаратно в самій камері ще до передачі по USB, різко зменшуючи трафік ціною невеликого декодування JPEG на CPU — саме це дозволило стабільно отримати **`[V4L2] /dev/video0: MJPG 640x480 @ 30.0 FPS`**.
 
-**Вплив черги й багатопотоковості (`--threaded`):** якщо отримання кадру займає $T\_c$, обробка/інференс — $T\_p$, а в черзі накопичується $n$ буферів, то однопотокова і двопотокова частоти та затримка черги оцінюються як:
+**Вплив черги й багатопотоковості (`--threaded`).** Опис величин:
 
-$$f \_1 \\approx \\min!\\left(f,\\ \\frac{1}{T\_c + T\_p}\\right), \\qquad f\_2 \\approx \\min!\\left(f,\\ \\frac{1}{\\max(T\_c, T\_p)}\\right), \\qquad L\_q \\approx (n - 1),T\_p$$
+| Символ | Зміст | Тип / форма | Типовий діапазон |
+| :----- | :---- | :---------- | :--------------- |
+| $T_c$ | час отримання одного кадру з камери, с | скаляр, $T_c > 0$ | 0,001…0,05 |
+| $T_p$ | час обробки (препроцесинг + інференс + NMS), с | скаляр, $T_p > 0$ | 0,01…0,5 |
+| $f$ | частота кадрів камери, кадр/с | скаляр | 1…60 |
+| $n$ | кількість буферів у черзі драйвера | скаляр, ціле, $n \ge 1$ | 1…10 |
+| $f_1$, $f_2$ | частота обробки без потоку / з фоновим потоком, кадр/с | скаляр | 0…60 |
+| $L_q$ | затримка від черги, с | скаляр, $L_q \ge 0$ | 0…3 |
 
-Оскільки поточний інференс `yolov8n_int8.onnx` (`~76 мс`) повільніший за інтервал камери (`33,3 мс` при `30 FPS`), прапорець **`--threaded`** обов'язковий: фоновий потік вичитує кадри й зберігає лише останній, не даючи черзі `L_q` розростися до 1–3 секунд.
+$$f_1 \approx \min\!\left(f,\ \frac{1}{T_c + T_p}\right), \qquad f_2 \approx \min\!\left(f,\ \frac{1}{\max(T_c, T_p)}\right), \qquad L_q \approx (n - 1)\,T_p$$
+
+Це оцінки першого порядку: вони не враховують джиттер і конкуренцію за ядра CPU. Якщо інференс (`~76 мс` для INT8 на вашому стенді, див. нижче) повільніший за інтервал камери (`33,3 мс` при `30 FPS`), використовуйте **`--threaded`**: фоновий потік вичитує кадри й зберігає лише останній, тож черга $L_q$ не розростається до 1–3 с.
 
 ***
 
 ## Чому обрано `YOLOv8n`
 
-* **Баланс швидкості й точності на ARM64 CPU:** \~3.2M параметрів (\~12 МБ у FP32 ONNX і \~3–4 МБ після INT8-квантизації) — комфортно працює без GPU завдяки `NEON SGEMM/SGEMV` та `TBB` у вашому OpenCV 5.1.
+* **Баланс швидкості й точності на ARM64 CPU:** ~3,2 млн параметрів (~12 МБ у FP32 ONNX і ~3,5 МБ після INT8-квантизації).
 * **Точний збіг із камерою `640×480`:** `letterbox` до `640×640` додає лише по `80 px` зверху й знизу без розмиття й інтерполяції.
-* **Проста сумісність з OpenCV DNN та INT8:** один чистий вихідний тензор `(1, 84, 8400)` без вбудованого NMS усередині графа; NMS виконується на стороні Python/OpenCV (`cv2.dnn.NMSBoxes`, class-aware).
-* За потреби можна експортувати легшу `yolo11n.pt` або точнішу `yolov8s.pt` тим самим скриптом (`--model yolo11n.pt`) — декодер підтримує їх без змін. *(Примітка: моделі Ultralytics поширюються під ліцензією AGPL-3.0.)*
-    [models](https://huggingface.co/Ultralytics/YOLOv8)
+* **Проста сумісність з OpenCV DNN та INT8:** один вихідний тензор `(1, 84, 8400)` без NMS усередині графа; NMS виконується на стороні Python/OpenCV (`cv2.dnn.NMSBoxes`, class-aware).
+* За потреби експортується `yolo11n.pt` або `yolov8s.pt` тим самим скриптом (`--model yolo11n.pt`). **Перевірено:** YOLOv8n і YOLO11n (експорт, квантизація, запуск). Моделі з вбудованим NMS (end-to-end, напр. YOLOv10/YOLO26) цей декодер не підтримує: `export_yolo.py` попередить, якщо форма виходу не `(1, 4+C, N)`.
+* **Ліцензія.** Код і ваги Ultralytics поширюються за **AGPL-3.0**. Для комерційного або закритого застосування перегляньте умови. Альтернативи з дозвільною ліцензією (наприклад YOLOX, Apache-2.0) мають інший формат виходу й потребують власного декодера.
 
 ## Структура проєкту
 
@@ -225,170 +248,236 @@ $$f \_1 \\approx \\min!\\left(f,\\ \\frac{1}{T\_c + T\_p}\\right), \\qquad f\_2 
 yolo_opencv_onnx/
 ├── main.py                      # Запуск детекції (камера / файл / фото / RTSP)
 ├── config/coco80.names          # 80 класів COCO
-├── models/                      # Сюди зберігаються *.onnx та *.meta.json
+├── docs/REVIEW.md               # Review вихідного прикладу: знахідки, перевірки, що змінено
 ├── data/
-│   ├── calib/                   # Кадри для калібрування статичної INT8-квантизації
+│   ├── calib/                   # Кадри для калібрування INT8
+│   ├── eval/                    # ОКРЕМІ кадри для перевірки точності (не з calib!)
 │   └── samples/                 # Тестові фото/відео
 ├── src/
-│   ├── capture.py               # 3 рушії (V4L2 MJPG, FFmpeg subprocess, GStreamer) + ThreadedCapture
-│   ├── preprocess.py            # Точний letterbox (BGR->RGB, float32 /255, NCHW) + scale_boxes
-│   ├── detector.py              # OpenCV 5.1 ENGINE_ORT / ENGINE_OPENCV + прямий onnxruntime
+│   ├── capture.py               # V4L2 MJPG, FFmpeg subprocess, GStreamer, файли/RTSP, ThreadedCapture
+│   ├── preprocess.py            # letterbox + blobFromImage (спільний для калібрування й інференсу)
+│   ├── detector.py              # cv2.dnn (auto/opencv/ort) + прямий onnxruntime; декодер YOLOv8/11
+│   ├── metrics.py               # recall/precision/IoU між наборами детекцій
 │   └── draw.py                  # Малювання боксів, міток і HUD
 ├── scripts/
-│   ├── inspect_opencv_dnn.py    # Перевірка точних сигнатур ENGINE_ORT у вашому OpenCV 5.1
-│   ├── export_yolo.py           # Експорт yolov8n/yolo11n -> статичний ONNX (opset 17)
-│   ├── collect_calib.py         # Збір 50–100 кадрів із камери для INT8 PTQ
-│   ├── quantize_onnx.py         # Static INT8 (QDQ/QOperator + захист голови), Dynamic INT8, FP16
-│   └── benchmark.py             # Порівняння FP32 vs INT8 (МБ, ms, p95, FPS, CosSim/MAE)
-└── tests/test_pipeline.py       # Юніт-тести препроцесингу, декодера, NMS і захисту голови
+│   ├── inspect_opencv_dnn.py    # Що вміє ваша збірка OpenCV і який engine буде обрано
+│   ├── export_yolo.py           # .pt -> статичний ONNX (лише export-env)
+│   ├── fetch_calib_coco128.py   # COCO128: 96 кадрів у calib + 32 у eval
+│   ├── collect_calib.py         # Додаткові кадри з вашої камери
+│   ├── quantize_onnx.py         # Static INT8 (QDQ), dynamic INT8, FP16; захист голови
+│   └── benchmark.py             # Швидкість + точність (recall/precision/IoU) для моделей і рушіїв
+└── tests/test_pipeline.py       # Тести препроцесингу, декодера, NMS, вибору engine, захисту голови
 ```
 
 ***
 
 ## Покроковий запуск (WSL2 `aarch64`)
 
-### 0\. Критичне правило: НЕ перезапишіть свій OpenCV 5\.1\!
+### Крок 0. Два середовища Python (розгортання)
 
-Пакет `ultralytics` тягне за собою `opencv-python` із PyPI. Якщо встановити його прямо в `/home/user/onnx-env`, він **перезапише вашу кастомну збірку OpenCV 5.1** (із `avdevice: YES` і `ONNX Runtime 1.25.1`).
+Потрібні **два окремі** віртуальні середовища. Причина: пакет `ultralytics` тягне `torch` і `opencv-python` з PyPI. Якщо поставити його туди, де працює ваш `cv2`, pip-колесо **перекриє вашу власну збірку OpenCV 5.1**.
 
-Тому використовуйте **два роздільні середовища**:
+| Середовище | Для чого | Як бачить OpenCV | Що в ньому |
+| :--------- | :------- | :--------------- | :--------- |
+| `~/onnx-env` | запуск `main.py`, квантизація, benchmark, тести | **ваш** `cv2` із системи (`--system-site-packages`) | `onnx`, `onnxruntime` |
+| `~/export-env` | лише `scripts/export_yolo.py` | свій `opencv-python` з PyPI (він тут не заважає) | `ultralytics`, `torch`, `onnx`, `onnxslim` |
 
-* **`~/export-env`** — для експорту й квантизації (`ultralytics`, `onnx`, `onnxruntime`).
-* **`/home/user/onnx-env`** — чисте середовище для запуску OpenCV 5.1 (`ENGINE_ORT`).
-
-### 1\. Перевірте вашу збірку OpenCV 5\.1
+**0.1. `onnx-env` з доступом до вашого `cv2`:**
 
 ```bash
-/home/user/onnx-env/bin/python scripts/inspect_opencv_dnn.py
+sudo apt install -y python3-venv python3-numpy
+python3 -m venv --system-site-packages ~/onnx-env   # прапорець потрібен, щоб бачити ваш cv2
+source ~/onnx-env/bin/activate
+pip install -r requirements-runtime.txt             # це onnx + onnxruntime
 ```
 
-Скрипт покаже константи `ENGINE_ORT`, `ENGINE_OPENCV`, точні сигнатури `readNetFromONNX` / `readNet` та секції `Video I/O` / `ONNX Runtime`.
-
-### 2\. Створіть `export-env` і експортуйте `YOLOv8n` у ONNX
+**0.2. Обов'язкова перевірка** (виконайте після встановлення):
 
 ```bash
-python3 -m venv ~/export-env
+python -c "import cv2, numpy; print(cv2.__version__, cv2.__file__); print(numpy.__version__, numpy.__file__)"
+python scripts/inspect_opencv_dnn.py | sed -n '/Що реально/,/readNetFromONNX/p'
+```
+
+Очікуваний результат:
+
+* `cv2` версії `5.1.0` і шлях у системному каталозі (`/usr/local/lib/python3.X/dist-packages/cv2/...`), а не всередині `~/onnx-env`;
+* `numpy` теж із системного каталогу (`/usr/lib/python3/dist-packages`), а не з `~/onnx-env`;
+* `OpenCV зібрано з ONNX Runtime: True` і для `--dnn-engine ort` немає рядка «ПОМИЛКА».
+
+Що робити, якщо перевірка не пройшла:
+
+| Симптом | Причина | Рішення |
+| :------ | :------ | :------ |
+| `ModuleNotFoundError: cv2` | середовище створено іншим `python3`, ніж той, для якого `cmake --install` поставив `cv2` | `python3 -c "import cv2"` поза venv; пересоздайте venv тим самим `python3`; тимчасово `export PYTHONPATH=/usr/local/lib/python3.X/dist-packages` |
+| `numpy` лежить у `~/onnx-env/lib/...` і `cv2` падає з `numpy.core.multiarray failed to import` | pip підтягнув інший `numpy`, ніж той, з яким зібрано `cv2` | `pip uninstall numpy` (у venv), далі `pip install -r requirements-runtime.txt` повторно; `numpy` лишається системним |
+| `OpenCV зібрано з ONNX Runtime: False` | `-DWITH_ONNXRUNTIME=ON` не було або `cv2` береться не ваш (pip-колесо) | розділ «Перевірка збірки» вище; `cv2.__file__` має вказувати на вашу збірку |
+| `libonnxruntime.so: cannot open shared object file` | не знайдено бібліотеку ORT, яку вбудовано в OpenCV | `LD_LIBRARY_PATH`, див. розділ «Перевірка збірки»; щоб не вводити щоразу, додайте `export` у кінець `~/onnx-env/bin/activate` |
+| краш при `--runtimes opencv onnxruntime` разом із `--dnn-engine ort` | у процесі завантажено дві різні копії ONNX Runtime (вбудована в OpenCV і з pip) | запускайте `benchmark.py` двічі: окремо для `opencv` і окремо для `onnxruntime` |
+
+> **Що перевірено.** У тестовому середовищі (Linux x86_64, Python 3.13) `python3 -m venv --system-site-packages` + `pip install onnx onnxruntime` залишив системні `cv2` і `numpy` на місці. Колеса `onnxruntime` та `onnx` для `aarch64` + `cp314` існують на PyPI. Розкладку Debian/Ubuntu `/usr/local/lib/python3.X/dist-packages` і ваш ARM-ноутбук я безпосередньо не перевіряв: тому потрібна перевірка 0.2.
+
+**0.3. `export-env` (потрібен лише для кроку 2):**
+
+```bash
+python3 -m venv ~/export-env                        # БЕЗ --system-site-packages
 ~/export-env/bin/pip install --upgrade pip
 ~/export-env/bin/pip install -r requirements-export.txt
+```
 
-# Експорт у статичний ONNX (1x3x640x640, opset 17)
+PyPI має колесо `torch` для `aarch64` + `cp314`. Якщо ваша комбінація виявиться непідтримуваною, експортуйте модель на будь-якій іншій машині: до решти кроків потрібен лише файл `models/yolov8n.onnx`.
+
+### Крок 1. Перевірте вашу збірку OpenCV 5.1
+
+```bash
+python scripts/inspect_opencv_dnn.py          # з активованим onnx-env
+```
+
+Скрипт показує константи `ENGINE_*`, секції `Video I/O` та `ONNX Runtime` зі збірки і те, який рушій буде обрано для `auto`, `opencv` та `ort`.
+
+Як працюють `--dnn-engine` у цьому проєкті:
+
+| Значення | Що відбувається |
+| :------- | :-------------- |
+| `auto` (за замовчуванням) | `ENGINE_AUTO`: у OpenCV 5.1 це `ENGINE_OPENCV` (власний рушій OpenCV), безпечно скрізь |
+| `opencv` | `ENGINE_OPENCV` (у 5.0 — `ENGINE_NEW`) |
+| `ort` | `ENGINE_ORT`; **помилка**, якщо OpenCV зібрано без ONNX Runtime. Інакше OpenCV мовчки перейшов би на `ENGINE_OPENCV` з одним WARN у stderr |
+
+### Крок 2. Експорт YOLOv8n у ONNX
+
+```bash
 ~/export-env/bin/python scripts/export_yolo.py --model yolov8n.pt --imgsz 640 --opset 17
 ```
 
-*(Якщо CPU недостатньо швидкий для `640×640`, можна експортувати швидшу версію `--imgsz 320 --output models/yolov8n_320.onnx` або `--model yolo11n.pt`.)*
+Результат: `models/yolov8n.onnx` і `models/yolov8n.meta.json` (форма входу, число класів, версія Ultralytics). Нічого зайвого в корені проєкту не лишається: ваги качаються у тимчасову папку. `--keep-weights` зберігає `.pt` у `models/weights/`.
 
-### 3\. Зберіть калібрувальні кадри для INT8\-квантизації
+Менша модель швидше: `--imgsz 320 --output models/yolov8n_320.onnx` або `--model yolo11n.pt`. Розмір входу зафіксовано в моделі; `main.py` бере його з моделі, а `--imgsz`, що суперечить моделі, дає зрозумілу помилку.
 
-Для якісної **статичної INT8-квантизації (PTQ)** потрібно 50–100 різноманітних реальних кадрів саме з вашої камери (різні ракурси, об'єкти, освітлення):
+### Крок 3. Калібрувальні та перевірні кадри
 
-```bash
-# Збір 80 кадрів із вебкамери у data/calib/ (MJPG 640x480 через V4L2)
-/home/user/onnx-env/bin/python scripts/collect_calib.py --source /dev/video0 --engine v4l2 --count 80 --interval 0.5
-```
-
-### 4\. Виконайте квантизацію ONNX \(`scripts/quantize_onnx.py`)
-
-**Варіант A — Рекомендований: Static INT8 PTQ (`QDQ`, захист голови детекції)**
+Кадри з однієї кімнати дають вузьке уявлення про діапазони активацій: камера бачить 2–5 класів із 80. Тому базовий набір беремо з COCO128:
 
 ```bash
-~/export-env/bin/python scripts/quantize_onnx.py \
-  --input models/yolov8n.onnx \
-  --output models/yolov8n_int8.onnx \
-  --mode static \
-  --format qdq \
-  --weight-type qint8 \
-  --activation-type quint8 \
-  --calib-dir data/calib
+python scripts/fetch_calib_coco128.py          # 96 кадрів -> data/calib, 32 -> data/eval
 ```
 
-> **Чому увімкнений захист голови (`--protect-head` за замовчуванням):** квантизація фінальних вузлів `DFL` / `Softmax` / `Sigmoid` / `Concat` у YOLOv8 різко погіршує точність боксів і впевненості. Скрипт автоматично рухається назад від виходу графа й зупиняється перед `Conv`, залишаючи важкий `backbone`/`neck` у INT8, а пост-обробку голови — у FP32. Якщо точність усе одно просяде, додайте `--exclude-final-convs`.
-> 
-> **Про `quint8` vs `qint8` для активацій:** `weight=qint8` + `activation=quint8` працює стабільно практично на будь-якому ARM64/x86 CPU. Якщо ваш ARM64-процесор підтримує `DotProd` (ARMv8.2+), спробуйте `--activation-type qint8` і порівняйте швидкість у `benchmark.py`.
-
-**Варіант B — Швидка Dynamic INT8 (без калібрувальних кадрів, для перевірки)**
+Додайте кадри з вашої камери (вікно: `SPACE` — зберегти; `--auto` — зберігати кожні `--interval` с; `--headless` — без вікна):
 
 ```bash
-~/export-env/bin/python scripts/quantize_onnx.py \
-  --input models/yolov8n.onnx \
-  --output models/yolov8n_int8_dyn.onnx \
-  --mode dynamic
+python scripts/collect_calib.py --source /dev/video0 --engine v4l2 --count 40 --interval 1.0 --headless
 ```
 
-*(Увага: для згорткових мереж YOLO динамічна квантизація часто повільніша або менш ефективна, ніж статична PTQ.)*
+`data/eval` потрібен лише для перевірки точності: калібруватись і перевірятись на одних і тих самих кадрах не можна, інакше точність виглядатиме кращою за реальну.
 
-**Варіант C — Лише зменшення розміру у 2× без втрати точності (`FP16`)**
+### Крок 4. Квантизація
+
+Що таке квантизація. Опишемо величини формул:
+
+| Символ | Зміст | Форма | Діапазон |
+| :----- | :---- | :---- | :------- |
+| $x$ | значення FP32 (вага або активація) | тензор довільної форми | активації YOLO: приблизно $-10 \ldots 10^2$ |
+| $s$ | масштаб (scale) | скаляр на тензор (активації) або вектор довжини $C_{out}$ (ваги, per-channel) | $s > 0$ |
+| $z$ | нуль (zero point) | ціле, скаляр | `0…255` для `uint8`; `0` для симетричних ваг `int8` |
+| $q$ | квантизоване ціле | та сама форма, що й $x$ | `0…255` (`uint8`) або `−128…127` (`int8`) |
+| $q_{\min}, q_{\max}$ | межі типу | цілі скаляри | `0, 255` або `−128, 127` |
+| $\hat{x}$ | відновлене значення FP32 | та сама форма | поблизу $x$ |
+
+$$q = \operatorname{clip}\!\bigl(\operatorname{round}(x / s) + z,\ q_{\min},\ q_{\max}\bigr), \qquad \hat{x} = s\,(q - z)$$
+
+Для `minmax`-калібрування масштаб $s = (x_{\max} - x_{\min}) / (q_{\max} - q_{\min})$, де $x_{\min}, x_{\max}$ — найменше й найбільше значення тензора на калібрувальних кадрах. Один викид розтягує діапазон і збільшує похибку округлення для решти значень, тому для чутливих моделей пробують `percentile` або `entropy`.
+
+**Рекомендований варіант: static INT8 (QDQ) із захистом голови.** З активованим `onnx-env`:
 
 ```bash
-~/export-env/bin/pip install onnxconverter-common
-~/export-env/bin/python scripts/quantize_onnx.py --input models/yolov8n.onnx --mode fp16
+python scripts/quantize_onnx.py --input models/yolov8n.onnx --output models/yolov8n_int8.onnx
+python scripts/quantize_onnx.py --input models/yolov8n.onnx --list-nodes     # які вузли лишаться у FP32
 ```
 
-**Діагностика вузлів, що виключаються:**
+Захист голови (`--protect`):
+
+| Значення | FP32 лишається | Коли |
+| :------- | :------------- | :--- |
+| `tail` (за замовчуванням) | усе між фінальними Conv і виходом: DFL (`Reshape → Transpose → Softmax → Conv`), декодування боксів, `Sigmoid` класів (24 вузли у YOLOv8n) | базовий вибір |
+| `tail+final` | те саме + фінальні Conv cls/box | якщо точність надто просіла |
+| `none` | нічого | лише для експерименту |
+
+Перевірено на реальній YOLOv8n: **без захисту `Sigmoid` класів квантизувався й усі оцінки класів ставали `0.0`** (нуль детекцій), тому захист обов'язковий. Правило пошуку хвоста: йдемо назад від виходів графа й зупиняємось на Conv/MatMul/Gemm із більш ніж одним вихідним каналом. DFL-Conv має один вихідний канал (ваги `1×16×1×1`), тому лишається у хвості. Для архітектур, відмінних від YOLOv8/11, перегляньте `--list-nodes`.
+
+Корисні параметри: `--calib-method minmax|entropy|percentile` (`percentile`/`entropy` потребують багато RAM, беріть `--max-calib 16`), `--activation-type quint8|qint8` (що швидше на A76 з `SDOT`, показує тільки `benchmark.py`), `--format qdq|qoperator`.
+
+Інші режими, з чесними застереженнями:
 
 ```bash
-~/export-env/bin/python scripts/quantize_onnx.py --input models/yolov8n.onnx --list-nodes
+python scripts/quantize_onnx.py --input models/yolov8n.onnx --mode dynamic   # без калібрування; для YOLO зазвичай повільніше/гірше за static
+pip install onnxconverter-common && python scripts/quantize_onnx.py --input models/yolov8n.onnx --mode fp16   # зменшує файл; на більшості CPU швидкості не додає
 ```
 
-### 5\. Порівняйте FP32 та INT8 \(`scripts/benchmark.py`)
+Режими `dynamic` і `fp16` у цьому проєкті **не перевірялись** на швидкість і точність; рекомендований шлях — `static`.
+
+### Крок 5. Порівняння FP32 та INT8 (швидкість і точність)
+
+Опис метрик (їх виводить `benchmark.py`):
+
+| Символ | Зміст | Форма | Діапазон |
+| :----- | :---- | :---- | :------- |
+| $A, B$ | два прямокутники: бокс еталона та бокс досліджуваної моделі | $[x_1, y_1, x_2, y_2]$, пікселі | $x_1 < x_2$, $y_1 < y_2$ |
+| $\operatorname{IoU}$ | перетин поділити на об'єднання | скаляр | $[0, 1]$ |
+| $TP$ | пари детекцій: той самий клас і $\operatorname{IoU} \ge 0{,}5$ | ціле | $\ge 0$ |
+| $N_{ref}$, $N_{cur}$ | кількість детекцій еталона / досліджуваної моделі | цілі | $\ge 0$ |
+
+$$\operatorname{IoU}(A,B) = \frac{|A \cap B|}{|A \cup B|}, \qquad \text{recall} = \frac{TP}{N_{ref}}, \qquad \text{precision} = \frac{TP}{N_{cur}}$$
 
 ```bash
-/home/user/onnx-env/bin/python scripts/benchmark.py \
-  --models models/yolov8n.onnx models/yolov8n_int8.onnx \
-  --image data/calib/calib_0000.jpg \
-  --runtime opencv \
-  --dnn-engine ort \
-  --runs 30
+# опція A: рушій cv2.dnn (на вашій збірці — ENGINE_ORT)
+python scripts/benchmark.py --models models/yolov8n.onnx models/yolov8n_int8.onnx \
+  --images data/eval --runtimes opencv --dnn-engine ort --runs 30
+# опція B: той самий тест на прямому onnxruntime (окремим запуском, див. таблицю несправностей)
+python scripts/benchmark.py --models models/yolov8n.onnx models/yolov8n_int8.onnx \
+  --images data/eval --runtimes onnxruntime --runs 30
 ```
 
-Звертайте увагу на **CosSim** (близько `0.95–0.999` для здорової квантизації; якщо впав нижче `0.85` — спробуйте `--exclude-final-convs`, більше реальних кадрів у `data/calib` або `--calib-method entropy`).
+Перша модель — еталон. Колонки: `mean/p50/p95 мс` (лише `forward`), `recall`, `prec`, `mIoU`, `|Δs|` (середня різниця оцінок), `box px` (середня похибка координат у впевнених кандидатів), `cls Δ` (максимальна різниця оцінок класів). Раніше використовувалась косинусна схожість усього тензора, але вона майже не реагує на оцінки класів (0…1) на тлі координат (0…640 px), тому її замінено.
 
-### 6\. Запустіть детекцію в реальному часі
+### Крок 6. Запуск у реальному часі
 
 ```bash
-# Основний рекомендований режим (V4L2 MJPG + OpenCV ENGINE_ORT + фоновий читач кадрів)
-/home/user/onnx-env/bin/python main.py \
-  --model models/yolov8n_int8.onnx \
-  --source /dev/video0 \
-  --engine v4l2 \
-  --dnn-engine ort \
-  --threaded
+# Основний режим: V4L2 MJPG + ENGINE_ORT + фоновий читач кадрів
+python main.py --model models/yolov8n_int8.onnx --source /dev/video0 --engine v4l2 --dnn-engine ort --threaded
 
-# Резервний рушій FFmpeg (через subprocess, без колізії input_format)
-/home/user/onnx-env/bin/python main.py --model models/yolov8n.onnx --engine ffmpeg --dnn-engine ort --threaded
+# Резервні рушії захоплення
+python main.py --model models/yolov8n.onnx --engine ffmpeg --dnn-engine ort --threaded
+python main.py --model models/yolov8n.onnx --engine gstreamer --dnn-engine ort
 
-# Рушій GStreamer (конвеєр із appsink drop=true)
-/home/user/onnx-env/bin/python main.py --model models/yolov8n.onnx --engine gstreamer --dnn-engine ort
+# Одне фото без камери (headless) + підсумок часу інференсу
+python main.py --model models/yolov8n.onnx --source data/samples/bus.jpg --headless --save output_test.jpg
 
-# Тест на одному фото без камери (headless)
-/home/user/onnx-env/bin/python main.py \
-  --model models/yolov8n.onnx \
-  --source data/calib/calib_0000.jpg \
-  --headless \
-  --save output_test.jpg
-
-# Відеофайл або RTSP-потік (автоматично використовує нативний cv2.CAP_FFMPEG)
-/home/user/onnx-env/bin/python main.py --model models/yolov8n.onnx --source rtsp://USER:PASS@IP:554/stream
+# Відеофайл, запис результату (FPS запису береться з реальної швидкості), RTSP
+python main.py --model models/yolov8n_int8.onnx --source video.mp4 --headless --record output_test.mp4
+python main.py --model models/yolov8n.onnx --source rtsp://USER:PASS@IP:554/stream
 ```
 
-### 7\. Запуск юніт\-тестів
+Корисні прапорці: `--threads N` (CPU-потоки), `--pixel-format mjpg|yuyv|none`, `--conf`, `--iou`, `--max-frames`, `--warmup`. Тестове фото: `curl -L -o data/samples/bus.jpg https://github.com/ultralytics/assets/releases/download/v0.0.0/bus.jpg`.
+
+### Крок 7. Юніт-тести
 
 ```bash
-/home/user/onnx-env/bin/python -m unittest discover -s tests -v
+python -m unittest discover -s tests -v
 ```
+
+Без пакета `onnx` тести голови пропускаються (`skipped`), решта проходить.
 
 ***
 
-## Результати інференсу та характеристики процесора
+## Результати
 
-### Тестовий стенд
+### Ваші вимірювання (WSL2 ARM64, збірка з `ENGINE_ORT`)
+
+Виміряно вами **до цих змін**: старий `quantize_onnx.py` (DFL-Conv був INT8) і старий `benchmark.py` (CosSim/MAE). Числа лишено без змін як довідкові. Повторіть крок 4–5 новими скриптами: швидкість може злегка змінитись, а точність тепер оцінюється детекціями, і в ньому немає одного кадру з однією детекцією.
 
 * **Процесор / SoC:** Qualcomm **Snapdragon (TM) 8cx Gen 2 @ 3.15 GHz** (`SC8180XP`, `aarch64`)
-* **ОС / ядро WSL2:** `Linux NB1042 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Mon Oct 26 23:55:39 UTC 2026 aarch64 GNU/Linux`
+* **ОС / ядро WSL2:** `Linux NB1042 6.18.58.1-microsoft-standard-WSL2 ... aarch64 GNU/Linux`
 * **Стек інференсу:** OpenCV 5.1 (`readNetFromONNX(path, ENGINE_ORT)`) + вбудований ONNX Runtime (`CPUExecutionProvider`, `NEON`; попередження ORT про відсутній `/sys/class/drm/card0/device/vendor` у WSL2 не впливає на роботу CPU)
-* **Параметри прогону:** `data/calib/calib_0000.jpg`, `--runtime opencv --dnn-engine ort --runs 30`, вхід `640×640` (**\~8.7 GFLOPs** / **\~4.35 GMACs** на 1 прямий прохід)
-* **Дата заміру:** 17 грудня 2026 *(під час заміру у WSL2 паралельно фіксувалося фонове навантаження від процесів `systemd --user` та `systemd-resolved`, тож після чистого перезапуску `Mean` і особливо `P95` можуть знизитися).*
-
-### Отримані часи інференсу (`YOLOv8n`, `640×640`)
+* **Параметри прогону:** `data/calib/calib_0000.jpg`, `--runtime opencv --dnn-engine ort --runs 30`, вхід `640×640` (**~8,7 GFLOPs** / **~4,35 GMACs** на 1 прямий прохід)
+* **Дата заміру:** 17 грудня 2026 (під час заміру у WSL2 паралельно працювали фонові процеси `systemd --user` та `systemd-resolved`).
 
 | Метрика (1 прохід) | `yolov8n.onnx` (`FP32`) | `yolov8n_int8.onnx` (`INT8`) | Порівняння |
 | :----------------- | :-----------------: | :----------------------: | :--------: |
@@ -398,16 +487,49 @@ python3 -m venv ~/export-env
 | **95-й перцентиль (`P95`)** | `413.92 мс` | `106.03 мс` | **3.90× швидше** |
 | **Швидкість (`FPS`)** | `3.2 FPS` | `13.2 FPS` | **4.12× вище** |
 | **Кількість детекцій (`Det`)** | `1` | `1` | збігається |
-| **`CosSim` / `MAE`** | `ref` | `0.9997` / `0.16942` | висока схожість |
+| **`CosSim` / `MAE`** | `ref` | `0.9997` / `0.16942` | див. примітку |
 | **Ефективна пропускна здатність** | `28.1 GFLOPS` | `114.4 GOPS` | — |
 | **Частка від піку CPU (8 ядер / 4× A76)** | `10.8%` / `13.9%` | `11.0%` / `14.2%` | — |
 | **Теоретичний мінімум (8 ядер / 4× A76)** | `33.6 мс` / `43.2 мс` | `8.4 мс` / `10.8 мс` | ідеальний `100%` пік |
 
-> **Примітка про `MAE = 0.16942` при `CosSim = 0.9997`:** у вихідному тензорі `(1, 84, 8400)` перші `4` канали — це піксельні координати (`cx, cy, w, h` у діапазоні `0..640`), тому навіть зсув бокса на 1–2 пікселі збільшує загальний `MAE`, майже не впливаючи на `CosSim`.
+> **Примітка про `CosSim = 0.9997`.** У тензорі `(1, 84, 8400)` перші 4 канали — координати в пікселях (`0..640`), решта 80 — оцінки класів (`0..1`). Норма вектора визначається координатами, тому косинус майже не бачить помилок в оцінках класів. Висока `CosSim` не доводить, що детекції збереглись; `Det = 1` на одному кадрі теж. Саме тому в новому `benchmark.py` порівнюються детекції.
+
+### Мої вимірювання в тестовому середовищі (для довідки, не для вашого ARM)
+
+Умови: Linux x86_64, 2 ядра, pip-колесо `opencv-python-headless 5.1.0` (**без** ONNX Runtime), `onnxruntime` з pip, YOLOv8n `640×640`, калібрування на 64 кадрах COCO128, перевірка на 32 **інших** кадрах COCO128, `minmax`, `--protect tail`.
+
+| Рушій | FP32, мс | INT8, мс | Прискорення | recall / precision (INT8 проти FP32) |
+| :---- | :------: | :------: | :---------: | :----------------------------------: |
+| `cv2.dnn` (`ENGINE_OPENCV`) | 68,1 | 69,7 | ≈ 1× | 0,917 / 0,923 |
+| `onnxruntime` напряму | 89,0 | 48,7 | 1,8× | 0,910 / 0,903 |
+
+Для YOLO11n на `onnxruntime`: 81,4 → 49,1 мс, recall / precision 0,951 / 0,925. Середній IoU збіглих детекцій ≈ 0,96, середня похибка координат ≈ 1,5 px.
+
+Висновки (в межах цих вимірювань):
+
+* INT8 втрачає приблизно 5–9 % детекцій FP32 на цій вибірці з 32 кадрів: це **не «безкоштовне» стиснення**. Вибірка мала, довірчі інтервали широкі.
+* Прискорення INT8 дає рушій ORT, а не сама квантизація: на `ENGINE_OPENCV` у цьому тесті швидкість не змінилась. Це збігається з вашою збіркою з `ENGINE_ORT` (4×). Чи дасть `ENGINE_OPENCV` на вашому ARM таке саме, **не перевірено**: порівняйте `--dnn-engine opencv` і `--dnn-engine ort`.
+* `cv2.dnn` на FP32 дає точно такий самий вихід, як `onnxruntime` (різниця `0.00`).
+* `ENGINE_ORT` у цьому середовищі перевірити неможливо (колесо без ORT): поведінку на вашій збірці підтверджують лише ваші заміри.
 
 ***
 
 ### Теоретична пікова продуктивність `Snapdragon 8cx Gen 2` (`SC8180XP`)
+
+Опис величин:
+
+| Символ | Зміст | Форма | Діапазон |
+| :----- | :---- | :---- | :------- |
+| $N$ | кількість ядер кластера | ціле | 4 (Gold), 4 (Silver) |
+| $\nu$ | частота, ГГц | скаляр | до 3,15 (Gold), до 1,80 (Silver) |
+| $F$ | FLOPs (або OPS) за такт на ядро | ціле | див. таблицю векторних блоків |
+| $P$ | пікова продуктивність, GFLOPS (або GOPS) | скаляр, $P > 0$ | залежить від типу даних |
+| $C$ | обчислення на один прямий прохід моделі, GFLOPs | скаляр | `8,7` для YOLOv8n 640 |
+| $t$ | виміряний час, с | скаляр | `0,076…0,31` у ваших замірах |
+| $t_{\min}$ | теоретичний мінімум часу, с | скаляр | $t_{\min} = C / P$ |
+| $\eta$ | частка від піку | скаляр | $\eta = (C / t) / P \in (0, 1]$ |
+
+$$P = N \cdot \nu \cdot F, \qquad t_{\min} = \frac{C}{P}, \qquad \eta = \frac{C / t}{P}$$
 
 Частота **`3.15 GHz`** у назві процесора належить **лише 4 великим ядрам `Kryo 495 Gold`**, а 4 малі ядра `Silver` працюють на частоті до `1.80 GHz`.
 
@@ -415,11 +537,11 @@ python3 -m venv ~/export-env
 | :------------------ | :---: | :---: | :---------------: | :---: | :---------- |
 | **CPU `Kryo 495 Gold` (4× `Cortex-A76` @ 3.15 GHz)** | `201.6 GFLOPS` | `403.2 GFLOPS` | `806.4 GOPS` | `100.8 GFLOPS` | скрізь (включно з WSL2) |
 | **CPU `Kryo 495 Silver` (4× `Cortex-A55` @ 1.80 GHz)** | `57.6 GFLOPS` | `115.2 GFLOPS` | `230.4 GOPS` | `28.8 GFLOPS` | скрізь (включно з WSL2) |
-| **Усього CPU (8 ядер разом)** | **`259.2 GFLOPS`** | **`518.4 GFLOPS`** | **`1 036.8 GOPS` (\~1.04 TOPS)** | **`129.6 GFLOPS`** | скрізь (включно з WSL2) |
+| **Усього CPU (8 ядер разом)** | **`259.2 GFLOPS`** | **`518.4 GFLOPS`** | **`1 036.8 GOPS` (~1.04 TOPS)** | **`129.6 GFLOPS`** | скрізь (включно з WSL2) |
 | **GPU `Adreno 680`**\* | `~1.8–2.1 TFLOPS` | `~3.6–4.2 TFLOPS` | — | — | Windows (DirectML / OpenCL / Vulkan) |
 | **DSP `Hexagon 690` (AI Engine)**\* | не цільовий | — | `~7–9 TOPS` | — | Windows (QNN / Hexagon) |
 
-*\*Офіційні точні значення числа виконавчих блоків і частот GPU/DSP Qualcomm не публікує — наведено типові оцінки для платформи `Snapdragon 8cx` / `8cx Gen 2`.*
+*\*Офіційні точні значення числа виконавчих блоків і частот GPU/DSP Qualcomm не публікує: наведено типові оцінки для платформи `Snapdragon 8cx` / `8cx Gen 2`.*
 
 ### Параметри векторних блоків CPU (`Kryo 495`, ARM64 NEON)
 
@@ -428,28 +550,29 @@ python3 -m venv ~/export-env
 | **`Cortex-A76` (`Gold`)** | 4 × до `3.15 GHz` | 2 × 128-біт ASIMD/FP (`FMA`) | `16` | `32` | `64` (`SDOT`/`UDOT`) | `50.4 GFLOPS` |
 | **`Cortex-A55` (`Silver`)** | 4 × до `1.80 GHz` | 1 × 128-біт (2 × 64-біт) | `8` | `16` | `32` | `14.4 GFLOPS` |
 
-*(Інструкцій `i8mm` та `SVE` у `Cortex-A76` немає — вони з'явилися в наступному поколінні `8cx Gen 3`.)*
+*(Інструкцій `i8mm` та `SVE` у `Cortex-A76` немає — вони з'явилися в наступному поколінні `8cx Gen 3`.)* Числа таблиць узгоджуються з формулою $P = N \cdot \nu \cdot F$, наприклад $4 \cdot 3{,}15 \cdot 16 = 201{,}6$ GFLOPS.
 
-### Інтерпретація результату (`~11–14%` від піку CPU)
+### Інтерпретація результату (~11–14 % від піку CPU)
 
-Отримані **`76.03 мс` (`13.2 FPS`)** у INT8 та **`309.63 мс` (`3.2 FPS`)** у FP32 відповідають очікуваній ефективності компактної CNN на ARM64 CPU у WSL2:
+`76,03 мс` (`13,2 FPS`) у INT8 та `309,63 мс` (`3,2 FPS`) у FP32 відповідають очікуваній ефективності компактної CNN на ARM64 CPU у WSL2:
 
-* граф `YOLOv8n` містить вузькі згортки й багато операцій, обмежених пам'яттю (`Concat`, `Upsample`, `SiLU`/`Sigmoid`, QDQ-перетворення `Quantize`/`Dequantize`), а не чистий `GEMM`;
+* граф `YOLOv8n` містить вузькі згортки й багато операцій, обмежених пам'яттю (`Concat`, `Upsample`, `SiLU`/`Sigmoid`, QDQ-перетворення), а не чистий `GEMM`;
 * під тривалим навантаженням 4 великі ядра не тримають постійно пікові `3.15 GHz`;
-* гетерогенність **`big.LITTLE`** (повільніші в \~3.5× ядра `A55`) створює затримки на бар'єрах потоків, а вбудовані **`Adreno 680`** та **`Hexagon 690`** у поточному WSL2 CPU-середовищі не задіяні.
+* гетерогенність **`big.LITTLE`** (повільніші в ~3,5× ядра `A55`) створює затримки на бар'єрах потоків; **`Adreno 680`** і **`Hexagon 690`** у поточному WSL2 CPU-середовищі не задіяні.
 
-**Реалістичні орієнтири подальшого прискорення:**
+**Орієнтири подальшого прискорення (оцінки, не вимірювання):**
 
-* **Той самий CPU, `640×640`:** \~**1.3×–2.0×** (`~38–58 мс`, `~17–26 FPS`) — чистий WSL2 без завислих `systemd`, обмеження до **4 потоків** на ядрах `A76`, перевірка `--activation-type qint8` або прямого `onnxruntime`.
-* **Менший розмір входу:** `416×416` (`~3.7 GFLOPs`, \~42% навантаження) або `320×320` (`~2.2 GFLOPs`, 25%) — орієнтовно **`~2.0×–3.5×`** швидше (`~22–38 мс`) ціною детекції дрібних об'єктів.
-* **Windows GPU/DSP (`640×640`):** потенційно `3×+` через **DirectML (`Adreno 680`)** або **QNN (`Hexagon 690`)**, залежно від графу та накладних витрат диспетчеризації.
+* **Той самий CPU, `640×640`:** потенційно ~1,3–2,0× (чистий WSL2, обмеження до **4 потоків** на ядрах `A76`, `--threads 4`, перевірка `--activation-type qint8`, прямий `onnxruntime`). Спробуйте й виміряйте `benchmark.py --threads 4`.
+* **Менший вхід:** `416×416` (~3,7 GFLOPs) або `320×320` (~2,2 GFLOPs) — менше обчислень ціною дрібних об'єктів.
+* **Windows GPU/DSP:** DirectML (`Adreno 680`) або QNN (`Hexagon 690`) — окремі рушії поза цим проєктом.
 
 ***
 
 ## Джерела
 
 * OpenCV 5.1 release wiki: https://github.com/opencv/opencv/wiki/OpenCV-5.1
-* OpenCV DNN Engine Selection: https://docs.opencv.org/5.0/main\_modules/dnn\_engine\_selection.html
-* OpenCV FFmpeg detection (`detect_ffmpeg.cmake`): https://github.com/opencv/opencv/blob/4.x/modules/videoio/cmake/detect\_ffmpeg.cmake
+* OpenCV DNN Engine Selection: https://docs.opencv.org/5.0/main_modules/dnn_engine_selection.html
+* OpenCV FFmpeg detection (`detect_ffmpeg.cmake`): https://github.com/opencv/opencv/blob/4.x/modules/videoio/cmake/detect_ffmpeg.cmake
 * FFmpeg devices documentation: https://www.ffmpeg.org/ffmpeg-devices
-<br>
+* Ultralytics (YOLOv8/YOLO11, AGPL-3.0): https://github.com/ultralytics/ultralytics
+* ONNX Runtime quantization: https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html

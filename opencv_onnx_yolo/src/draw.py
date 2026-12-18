@@ -91,9 +91,11 @@ def draw_hud(
     box_w = min(w - 10, max_w + pad * 2)
     box_h = line_h * len(lines) + pad
 
-    overlay = frame_bgr.copy()
-    cv2.rectangle(overlay, (6, 6), (6 + box_w, 6 + box_h), (20, 20, 20), -1)
-    cv2.addWeighted(overlay, 0.65, frame_bgr, 0.35, 0, frame_bgr)
+    x0, y0 = 6, 6
+    x1, y1 = min(w, x0 + box_w), min(h, y0 + box_h)
+    roi = frame_bgr[y0:y1, x0:x1]  # view: змінюємо лише маленьку ділянку, а не весь кадр
+    dark = np.full_like(roi, (20, 20, 20))
+    cv2.addWeighted(dark, 0.65, roi, 0.35, 0, dst=roi)
 
     for i, line in enumerate(lines):
         y = 6 + pad // 2 + (i + 1) * line_h - 4

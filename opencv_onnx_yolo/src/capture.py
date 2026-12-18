@@ -166,6 +166,11 @@ class FFmpegSubprocessEngine(CaptureEngine):
         frame = np.frombuffer(buf, dtype=np.uint8).reshape((self.height, self.width, 3))
         return True, frame
 
+    def interrupt(self) -> None:
+        """Завершує ffmpeg, щоб розблокувати read() в іншому потоці."""
+        if self.proc is not None and self.proc.poll() is None:
+            self.proc.terminate()
+
     def release(self) -> None:
         if self.proc is None:
             return
@@ -195,11 +200,16 @@ class GStreamerEngine(CaptureEngine):
         width: int = 640,
         height: int = 480,
         fps: int = 30,
+        pixel_format: str = "mjpg",
     ) -> None:
+        # mjpg: камера віддає JPEG (потрібен jpegdec); raw: камера віддає YUYV/NV12 без декодування
+        if pixel_format.lower() in ("raw", "yuyv", "none"):
+            caps = f"video/x-raw,width={int(width)},height={int(height)},framerate={int(fps)}/1 ! "
+        else:
+            caps = f"image/jpeg,width={int(width)},height={int(height)},framerate={int(fps)}/1 ! jpegdec ! "
         pipeline = (
-            f"v4l2src device={device} ! "
-            f"image/jpeg,width={int(width)},height={int(height)},framerate={int(fps)}/1 ! "
-            f"jpegdec ! videoconvert ! video/x-raw,format=BGR ! "
+            f"v4l2src device={device} ! {caps}"
+            f"videoconvert ! video/x-raw,format=BGR ! "
             f"appsink drop=true max-buffers=1 sync=false"
         )
         self.cap = cv2.VideoCapture(pipeline, cv2.CAP_GSTREAMER)
@@ -306,7 +316,7 @@ class ThreadedCapture(CaptureEngine):
             with self._lock:
                 if self._latest is not None and self._frame_seq != self._last_returned_seq:
                     self._last_returned_seq = self._frame_seq
-                    return True, self._latest.copy()
+                    return True, self._latest  # _loop лише підміняє посилання, тож копія не потрібна
                 if self._eof:
                     return False, None
             if time.monotonic() > deadline:
@@ -316,8 +326,14 @@ class ThreadedCapture(CaptureEngine):
 
     def release(self) -> None:
         self._stop.set()
+        interrupt = getattr(self.engine, "interrupt", None)
+        if callable(interrupt):
+            interrupt()  # розблокувати read(), що чекає на пайп
+        self._thread.join(timeout=3.0)
         if self._thread.is_alive():
-            self._thread.join(timeout=2.0)
+            # Звільняти VideoCapture, поки інший потік у read(), небезпечно — краще залишити демону.
+            print("[WARN] Потік захоплення ще у read(); ресурс камери звільниться при виході процесу.")
+            return
         self.engine.release()
 
 
@@ -333,6 +349,7 @@ def create_capture(
     height: int = 480,
     fps: int = 30,
     threaded: bool = False,
+    pixel_format: str = "mjpg",
 ) -> CaptureEngine:
     src_str = str(source).strip()
 
@@ -341,13 +358,15 @@ def create_capture(
     elif is_camera_source(src_str):
         eng = engine.lower()
         if eng == "v4l2":
-            cap = V4L2Engine(device=src_str, width=width, height=height, fps=fps)
+            cap = V4L2Engine(device=src_str, width=width, height=height, fps=fps,
+                             pixel_format="" if pixel_format.lower() == "none" else pixel_format.upper())
         elif eng == "ffmpeg":
             device = f"/dev/video{src_str}" if src_str.isdigit() else src_str
-            cap = FFmpegSubprocessEngine(device=device, width=width, height=height, fps=fps)
+            cap = FFmpegSubprocessEngine(device=device, width=width, height=height, fps=fps,
+                                         pixel_format="mjpeg" if pixel_format.lower() == "mjpg" else pixel_format.lower())
         elif eng == "gstreamer":
             device = f"/dev/video{src_str}" if src_str.isdigit() else src_str
-            cap = GStreamerEngine(device=device, width=width, height=height, fps=fps)
+            cap = GStreamerEngine(device=device, width=width, height=height, fps=fps, pixel_format=pixel_format)
         else:
             raise ValueError(f"Невідомий capture-engine '{engine}'. Дозволено: v4l2, ffmpeg, gstreamer")
     else:
