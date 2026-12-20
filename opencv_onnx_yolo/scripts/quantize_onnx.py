@@ -157,10 +157,19 @@ def main() -> None:
     out_path = Path(args.output) if args.output else in_path.with_name(f"{in_path.stem}{suffix}.onnx")
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    try:
-        import onnx
-    except ImportError as exc:
-        raise SystemExit("Потрібен пакет onnx: запускайте з export-env (requirements-export.txt)") from exc
+    missing = []
+    for pkg in ("onnx", "onnxruntime"):
+        try:
+            __import__(pkg)
+        except ImportError:
+            missing.append(pkg)
+    if missing:
+        raise SystemExit(
+            f"У цьому середовищі немає пакета(ів): {', '.join(missing)}.\n"
+            "Встановіть їх в onnx-env (це не зачепить ваш cv2):\n"
+            "  ~/onnx-env/bin/pip install -r requirements-runtime.txt"
+        )
+    import onnx
 
     meta = read_model_meta(in_path)
     manual = [n.strip() for n in args.exclude_nodes.split(",") if n.strip()]

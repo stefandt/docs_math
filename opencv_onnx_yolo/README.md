@@ -326,7 +326,7 @@ python3 -m venv ~/export-env                        # БЕЗ --system-site-packa
 
 PyPI має колесо `torch` для `aarch64` + `cp314`. Якщо ваша комбінація виявиться непідтримуваною, експортуйте модель на будь-якій іншій машині: до решти кроків потрібен лише файл `models/yolov8n.onnx`.
 
-### Крок 1. Перевірте вашу збірку OpenCV 5.1
+### Крок 1. Перевірка збірки OpenCV 5.1
 
 ```bash
 python scripts/inspect_opencv_dnn.py          # з активованим onnx-env
@@ -479,9 +479,9 @@ python -m unittest discover -s tests -v
 
 ## Результати
 
-### Ваші вимірювання (WSL2 ARM64, збірка з `ENGINE_ORT`)
+### Вимірювання (WSL2 ARM64, збірка з `ENGINE_ORT`)
 
-Виміряно вами **до цих змін**: старий `quantize_onnx.py` (DFL-Conv був INT8) і старий `benchmark.py` (CosSim/MAE). Числа лишено без змін як довідкові. Повторіть крок 4–5 новими скриптами: швидкість може злегка змінитись, а точність тепер оцінюється детекціями, і в ньому немає одного кадру з однією детекцією.
+Виміряно: старий `quantize_onnx.py` (DFL-Conv був INT8) і старий `benchmark.py` (CosSim/MAE).
 
 * **Процесор / SoC:** Qualcomm **Snapdragon (TM) 8cx Gen 2 @ 3.15 GHz** (`SC8180XP`, `aarch64`)
 * **ОС / ядро WSL2:** `Linux NB1042 6.18.58.1-microsoft-standard-WSL2 ... aarch64 GNU/Linux`
