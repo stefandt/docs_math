@@ -388,7 +388,7 @@ $$q = \mathrm{clip}\!\bigl(\mathrm{round}(x / s) + z,\ q_{\min},\ q_{\max}\bigr)
 **Рекомендований варіант: static INT8 (QDQ) із захистом голови.** З активованим `onnx-env`:
 
 ```bash
-python scripts/quantize_onnx.py \
+~/onnx-env/bin/python scripts/quantize_onnx.py \
   --input models/yolov8n.onnx \
   --output models/yolov8n_int8.onnx \
   --mode static \
@@ -586,3 +586,140 @@ $$P = N \cdot \nu \cdot F, \qquad t_{\min} = \frac{C}{P}, \qquad \eta = \frac{C 
 * FFmpeg devices documentation: https://www.ffmpeg.org/ffmpeg-devices
 * Ultralytics (YOLOv8/YOLO11, AGPL-3.0): https://github.com/ultralytics/ultralytics
 * ONNX Runtime quantization: https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html
+
+***
+
+## Профайлінг ONNX Runtime, аналіз шарів та оновлений бенчмарк
+
+### 1. Скрипти профайлінгу ONNX Runtime (`enable_profiling`)
+
+**1.1. Базовий розклад за типами операторів** (без `warm-up`, швидкий зріз для однієї моделі):
+
+```bash
+~/onnx-env/bin/python -c "
+import json, collections, numpy as np, onnxruntime as ort
+runs = 5
+so = ort.SessionOptions()
+so.enable_profiling = True
+so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+sess = ort.InferenceSession('models/yolov8x_int8.onnx', so, providers=['CPUExecutionProvider'])
+inp = sess.get_inputs()[0]
+shape = [d if isinstance(d, int) and d > 0 else 1 for d in inp.shape]
+x = np.zeros(shape, dtype=np.float32)
+for _ in range(runs):
+    sess.run(None, {inp.name: x})
+prof = sess.end_profiling()
+t = collections.defaultdict(float); cnt = collections.Counter()
+for e in json.load(open(prof)):
+    if e.get('cat') == 'Node' and 'op_name' in e.get('args', {}):
+        op = e['args']['op_name']
+        t[op] += e['dur'] / 1000.0 / runs
+        cnt[op] += 1
+tot = sum(t.values())
+for op, ms in sorted(t.items(), key=lambda kv: -kv[1])[:12]:
+    print(f'{op:18s} {cnt[op]//runs:4d}x  {ms:7.2f} ms  ({ms/tot*100:4.1f}%)')
+print(f'Total node time/run: {tot:.2f} ms')
+"
+```
+
+**1.2. Порівняльний профайлінг `FP32` vs `INT8` (із `warm-up` і топ-5 найповільніших вузлів):**
+
+```bash
+~/onnx-env/bin/python -c "
+import json, collections, numpy as np, onnxruntime as ort
+
+def profile(path, warmup=2, runs=5):
+    so = ort.SessionOptions()
+    so.enable_profiling = True
+    so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    sess = ort.InferenceSession(path, so, providers=['CPUExecutionProvider'])
+    inp = sess.get_inputs()[0]
+    shape = [d if isinstance(d, int) and d > 0 else 1 for d in inp.shape]
+    x = np.zeros(shape, dtype=np.float32)
+    for _ in range(warmup + runs):
+        sess.run(None, {inp.name: x})
+    events = json.load(open(sess.end_profiling()))
+    mruns = sorted((e['ts'], e['ts'] + e['dur']) for e in events if e.get('cat') == 'Session' and e.get('name') == 'model_run')
+    win = mruns[warmup:]
+    t_op, cnt_op, t_node = collections.defaultdict(float), collections.Counter(), collections.defaultdict(float)
+    for e in events:
+        if e.get('cat') == 'Node' and 'op_name' in e.get('args', {}):
+            ts = e['ts']
+            if any(a <= ts <= b for a, b in win):
+                op = e['args']['op_name']
+                ms = e['dur'] / 1000.0 / len(win)
+                t_op[op] += ms; cnt_op[op] += 1
+                t_node[(op, e['name'])] += ms
+    tot = sum(t_op.values())
+    print(f'=== {path} (avg over {len(win)} warm runs, total={tot:.2f} ms) ===')
+    for op, ms in sorted(t_op.items(), key=lambda kv: -kv[1])[:8]:
+        print(f'  {op:18s} {cnt_op[op]//len(win):4d}x  {ms:7.2f} ms  ({ms/tot*100:4.1f}%)')
+    print('  Top-5 nodes:')
+    for (op, name), ms in sorted(t_node.items(), key=lambda kv: -kv[1])[:5]:
+        print(f'    {ms:6.2f} ms  {op:15s} {name}')
+
+profile('models/yolov8x.onnx')
+profile('models/yolov8x_int8.onnx')
+"
+```
+
+*(Порада: `enable_profiling=True` додає накладні витрати на логування подій, тому абсолютний час у профайлері вищий за `benchmark.py`/`main.py`, а порівнювати коректно частки операторів і пари `FP32` vs `INT8` у тому самому режимі.)*
+
+### 2. Висновки по шарах і пояснення результатів (`yolov8x`, `Ryzen 7 3800X` vs `Snapdragon 8cx Gen 2`)
+
+**Фузія QDQ у графі `yolov8x_int8.onnx`:**
+* Вхідний `.onnx` — чистий **`U8S8` per-channel `QDQ`** (`350 Q + 350 DQ` `UINT8` для активацій і `206` per-channel `DQ` для `103` ваг `INT8` та `103` `bias` `INT32`).
+* Після `ORT_ENABLE_ALL` граф стиснувся з **`1 271` до `396` вузлів**: злито **`98.3%`** QDQ-обгорток (`906 → 15`: залишилося лише `14 DequantizeLinear` і `1 QuantizeLinear` на межах із `FP32`), а основні обчислення перетворилися на **`328` цілочисельних операторів** (`103 QLinearConv`, `97 QLinearSigmoid`, `97 QLinearMul`, `18 QLinearAdd`, `13 QLinearConcat`) і `3 NhwcMaxPool`.
+* **Реального «розпакування у float перед кожним шаром» у `ENGINE_ORT` немає:** формат QDQ є декларативним записом у файлі, а перетворення `Q/DQ` на швах графа займають лише **`~0.9%` часу** (`3.04 + 0.39 = 3.43 мс` у першому профілі). Натомість `ENGINE_OPENCV` (`cv2.dnn/auto`) не виконує подібної наскрізної QDQ-фузії, через що `INT8` на ньому сповільнюється у `2.07×–3.29×`.
+
+**Розподіл часу за операторами (`yolov8x`, `Ryzen 7 3800X`, `5` warm runs):**
+
+| Група операторів | `FP32` (`yolov8x.onnx`) | `INT8` (`yolov8x_int8.onnx`) | Різниця (`INT8 − FP32`) |
+| :--------------- | :---------------------: | :--------------------------: | :---------------------: |
+| **Згортки (`Conv` / `QLinearConv`)** | `104×` · **`355.75 мс`** (`80.2%`) | `103×` · **`301.02 мс`** (`82.1%`) | **`−54.73 мс`** (`1.18×`) |
+| **Активації `SiLU`** (`QuickGelu` / `QLinearSigmoid+Mul`) | `97×` · `28.89 мс` (`6.5%`) | `97+97×` · `21.68 мс` (`5.9%`) | `−7.21 мс` (`1.33×`) |
+| **Перестановка формату** (`ReorderIn+Out` / `DQ+Transpose`) | `27+33×` · `20.50 мс` (`4.6%`) | `14+16×` · `5.33 мс` (`1.5%`) | **`−15.17 мс`** |
+| **Склеювання (`Concat` / `QLinearConcat`)** | `17×` · `19.39 мс` (`4.4%`, `1.14 мс/шт`) | `13×` · `20.87 мс` (`5.7%`, `1.61 мс/шт`) | **`+1.48 мс`** (повільніше) |
+| **`Resize` (2×)** | у межах решти `≤ 2.43 мс` | **`6.95 мс`** (`1.9%`) | щонайменше **`+4.5 мс`** |
+| **`Softmax` (1×)** | `6.73 мс` (`1.5%`) | `6.23 мс` (`1.7%`) | `−0.50 мс` |
+| **Разом (профайлер, `5` warm runs)** | **`443.81 мс`** | **`366.51 мс`** | **`−77.30 мс`** (`1.21×`) |
+
+*(У `main.py` без профайлера на `3800X`: `ORT` `377.8 → 330.5 мс` (`1.14×`), `OpenCV auto` `422.6 → 1390.5 мс` (`3.29×` повільніше). У першому профілі `INT8` без `warm-up` сума вузлів становила `375.71 мс`: `QLinearConv` `306.45 мс`, `QLinearConcat` `22.92 мс`, `QLinearSigmoid+Mul` `21.88 мс`, `DQ+Q` `3.43 мс`, `Transpose` `2.58 мс`.)*
+
+**Як пояснюються результати на рівні шарів та архітектур CPU:**
+
+* **Вузьке місце — сама `QLinearConv` (`81.6–82.1%` часу), а не `Transpose` чи `Q/DQ`:** `15` нових `NHWC`-транспозицій виявилися майже безкоштовними (`1.97–2.58 мс`, `0.5–0.7%`), а разом із `DQ` (`5.33 мс`) навіть дешевшими за `FP32` `ReorderInput/ReorderOutput` (`20.50 мс`). Так само роздільні `QLinearSigmoid + QLinearMul` (`21.68 мс`) швидші за злитий `FP32` `QuickGelu` (`28.89 мс`). Реальні приховані втрати `INT8` — лише у `QLinearConcat` (`20.87` vs `19.39 мс` через переквантування різних `scale`/`zero_point`) і `Resize` (`6.95` vs `≤ 2.43 мс`).
+* **Контраст `memory-bound` vs `compute-bound` відносно `32 МБ` L3-кешу `Ryzen 7 3800X`:**
+  * `/model.1/conv` (`80→160`, `3×3`, `s=2`, `5.90 GFLOPs`) — **`1.44×` швидше** в `INT8` (`9.73 → 6.76 мс`): у `FP32` тензори входу й виходу (`32.77 + 16.38 = 49.15 МБ`) перевищують L3 (`606.2 GFLOPS`), а в `INT8` стискаються до `8.19 + 4.10 = 12.29 МБ` і вміщуються в L3 (`872.5 GOPS`).
+  * `/model.22/cv3.0/cv3.0.{0,1}/conv` (`320→320`, `3×3`, `80×80`, по `11.80 GFLOPs`, разом **`9.2%`** усієї мережі) — **`1.05×` і `0.94×`** (`13.64 → 13.05 мс` та `14.30 → 15.24 мс`): активація (`8.19 МБ`) і ваги (`3.69 МБ`) поміщаються в L3 навіть у `FP32`, де `AVX2/FMA` вже дає `824.9–864.8 GFLOPS` (`~77–80%` піку на `~4.2 ГГц`).
+* **Чому `INT8` дає `4.0–5.4×` на `Snapdragon 8cx Gen 2`, але лише `1.14–1.21×` на `Ryzen 7 3800X`:** `Zen 2` (`AVX2` без `VNNI`) у `U8S8` спирається на `VPMADDUBSW`, тому його фактична стеля **`~774–904 GOPS`** майже збігається з уже насиченим `FP32 FMA` (`~998–1 152 GFLOPS` піку; `~1 075 GFLOPS` при `4.2 ГГц`). Натомість `Cortex-A76` у `Snapdragon` має нативні інструкції `asimddp` (`SDOT`/`UDOT`), що підвищують пік у `4×` (`259.2 GFLOPS` → `1 036.8 GOPS` на `8` ядрах; `201.6` → `806.4` на `4× A76`). Через це на `yolov8x` + `ORT` десктопний `Ryzen` швидший у `FP32` у **`7.32×`** (`377.8` vs `2764.6 мс`), а в **`INT8` — лише у `2.09×`** (`330.5` vs `690.1 мс`, `780.0` vs `373.6 GOPS`).
+
+### 3. Поточний бенчмарк (`Snapdragon 8cx Gen 2`, `data/eval` — 32 кадри)
+
+Стенд: `NB1042`, WSL2 `aarch64`, `scripts/benchmark.py`, `19 грудня 2026`. Порівнюються `cv2.dnn/auto` (`ENGINE_OPENCV`) та `cv2.dnn/ort` (`ENGINE_ORT`). Попередження `Failed to detect devices under "/sys/class/drm/card0"` в `OpenCV_DNN_ORT` — очікуване для WSL2 CPU.
+
+**Швидкодія та масштабування:**
+
+| Модель (розмір `FP32 → INT8`) | `auto` `FP32`, мс (`FPS`) | `auto` `INT8`, мс (`FPS`) | `ort` `FP32`, мс (`FPS`) | `ort` `INT8`, мс `mean` (`p50` / `p95`, `FPS`) | `ort INT8` vs `ort FP32` | `ort INT8` vs `auto INT8` | `ort` темп (`FP32` → `INT8`) |
+| :---------------------------- | :-----------------------: | :-----------------------: | :----------------------: | :--------------------------------------------: | :----------------------: | :-----------------------: | :--------------------------: |
+| **`yolov8n`** (`12.3 → 3.5 МБ`, `3.51×`) | **`163.6`** (`6.11`) | `437.4` (`2.29`) | `289.1` (`3.46`) | **`57.4`** (`53.3` / `80.0`, **`17.4 FPS`**) | **`5.04×`** | **`7.62×`** | `30.1 GFLOPS` → `151.6 GOPS` |
+| **`yolov8s`** (`42.8 → 11.2 МБ`, `3.82×`) | **`495.8`** (`2.02`) | `1120.0` (`0.89`) | `580.5` (`1.72`) | **`107.3`** (`106.3` / `117.8`, **`9.3 FPS`**) | **`5.41×`** | **`10.44×`** | `49.3 GFLOPS` → `266.5 GOPS` |
+| **`yolov8s-oiv7`** (`43.6 → 11.4 МБ`, `3.82×`) | **`431.2`** (`2.32`) | `1073.5` (`0.93`) | `615.6` (`1.62`) | **`131.1`** (`127.1` / `162.3`, **`7.6 FPS`**) | **`4.70×`** | **`8.19×`** | `48.2 GFLOPS` → `226.5 GOPS` |
+| **`yolov8x`** (`260.4 → 66.1 МБ`, `3.94×`) | `3428.8` (`0.29`) | `7090.2` (`0.14`) | **`2764.6`** (`0.36`) | **`690.1`** (`684.0` / `759.6`, **`1.45 FPS`**) | **`4.01×`** | **`10.27×`** | `93.3 GFLOPS` → **`373.6 GOPS`** |
+
+**Якість квантизації `INT8` відносно `FP32` (`32` зображення `data/eval`, `ort` / `auto`):**
+
+| Модель | `recall` (`ort` / `auto`) | `prec` (`ort` / `auto`) | `F1` (`ort` / `auto`) | `mIoU` | \|Δs\| | `box px` | `cls Δ` (макс.) |
+| :----- | :-----------------------: | :---------------------: | :-------------------: | :----: | :----: | :------: | :-------------: |
+| **`yolov8n`** | **`0.944`** / `0.924` | `0.944` / `0.950` | `0.944` / `0.937` | `0.956` / `0.950` | `0.042` / `0.044` | `1.49` / `1.52` | `0.81` |
+| **`yolov8s`** | `0.894` / `0.918` | `0.933` / `0.951` | `0.913` / `0.934` | `0.962` / `0.965` | `0.048` / `0.051` | `1.45` / `1.36` | `0.87` |
+| **`yolov8s-oiv7`** | **`0.823`** / **`0.823`** | **`0.981`** / **`0.990`** | `0.895` / `0.899` | `0.966` / `0.972` | **`0.035`** / `0.035` | `0.78` / `0.79` | **`0.76`** |
+| **`yolov8x`** | `0.926` / `0.931` | `0.970` / `0.976` | **`0.947`** / **`0.953`** | **`0.975`** / `0.975` | **`0.034`** / `0.033` | **`0.57`** / `0.58` | `0.86` |
+
+**Висновки з бенчмарку:**
+
+* **`cv2.dnn/ort` + `INT8` — єдиний швидкий режим на ARM64:** він прискорює інференс у **`4.01×–5.41×`** відносно `ort FP32` (`2.85×–4.62×` відносно найшвидшого `FP32`-рушія) та обганяє `auto INT8` у **`7.62×–10.44×`**. Дефолтний `auto` на `INT8` завжди деградує (`2.07×–2.67×` повільніше за свій `FP32`).
+* **Інверсія `FP32` між рушіями:** на легких моделях (`yolov8n`, `yolov8s`, `yolov8s-oiv7`) у `FP32` швидший `cv2.dnn/auto` (`1.17×–1.77×`), але на великій `yolov8x` уперед виходить `cv2.dnn/ort` (`1.24×`: `2764.6` vs `3428.8 мс`) і виходить на рівні **`36.0%`** 8-ядерного піку (**`46.3%`** від `4× A76`) як у `FP32`, так і в `INT8` (`373.6 GOPS`).
+* **Практичний вибір моделей для `NB1042`:** `yolov8n_int8` + `ort` (`57.4 мс`, `17.4 FPS`, `F1 = 0.944`) — оптимальний варіант для реального часу; `yolov8s_int8` + `ort` (`107.3 мс`, `9.3 FPS`) — компроміс точності й швидкості; `yolov8x_int8` (`690.1 мс`, `1.45 FPS`) — для офлайн-перевірок. Проти старого заміру `yolov8n` (`309.63 → 76.03 мс`) швидкість зросла до `289.1 → 57.4 мс`.
+* **Аномалія `yolov8s` vs `yolov8s-oiv7` на `auto`:** `oiv7` має `+201 627` параметрів у голові (`80 → 601` клас, `+1.12 GFLOPs`, вихідний тензор росте з `2.82` до `20.33 МБ`), тому на `ort` вона закономірно повільніша (`+35.1 мс` у `FP32`, `+23.8 мс` у `INT8`). Зворотна картина на `auto` (`oiv7` швидша на `46.5–64.6 мс`), імовірно, пов'язана з тротлінгом після тривалого прогону `yolov8x` (аналогічний джиттер `p95/p50 = 1.50×` на `yolov8n_int8`).
+* **Якість локалізації та просідання `recall` у `yolov8s-oiv7`:** похибка координат стабільно зменшується з розміром моделі (`1.49 px` → `0.57 px`, `mIoU = 0.956 → 0.975`). Високий `cls Δ` (`0.76–0.87`) при малому середньому `|Δs|` (`0.033–0.051`) спричинений поодиноким зміщенням піку між клітинками або класами. У `yolov8s-oiv7` висока `precision` (`0.981–0.990`) при низькому `recall` (`0.823`) вказує на невелике систематичне заниження впевненості на рідкісних із `601` класу, яких бракувало у калібруванні; виправити це можна тестом `--calib-method entropy`/`percentile` або виключенням фінальних `1×1` згорток `/model.22/cv3.*/cv3.*.2/Conv` із квантизації.
