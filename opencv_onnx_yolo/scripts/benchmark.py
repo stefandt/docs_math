@@ -66,7 +66,8 @@ def main() -> None:
         imgs = [np.random.default_rng(0).integers(0, 256, size=(480, 640, 3), dtype=np.uint8)]
         accuracy = False
     else:
-        accuracy = len(args.models) > 1
+        # Порівнювати є з чим, якщо комбінацій модель×рушій більше однієї (зокрема одна модель на cv2.dnn і ORT)
+        accuracy = len(args.models) * len(args.runtimes) > 1
         print(f"[INFO] Зображень для оцінки: {len(imgs)}")
 
     ref_dets = ref_raw = None  # еталонні детекції / сирі виходи для кожного рушія окремо не порівнюємо
@@ -99,11 +100,12 @@ def main() -> None:
                 box_e, cls_e = [], []
                 for rd, cd, rr, cr in zip(ref_dets, dets, ref_raw, raws):
                     st.add(rd, cd)
-                    d = split_raw_diff(rr, cr)
-                    box_e.append(d["box_mae_px"])
-                    cls_e.append(d["cls_max_abs"])
-                cols = [f"{st.recall:.3f}", f"{st.precision:.3f}", f"{st.mean_iou:.3f}",
-                        f"{st.mean_dscore:.3f}", f"{np.mean(box_e):.2f}", f"{np.max(cls_e):.2f}"]
+                    if rr.shape == cr.shape:  # сирі виходи моделей з різним imgsz напряму не порівняти
+                        d = split_raw_diff(rr, cr)
+                        box_e.append(d["box_mae_px"])
+                        cls_e.append(d["cls_max_abs"])
+                cols = [f"{st.recall:.3f}", f"{st.precision:.3f}", f"{st.mean_iou:.3f}", f"{st.mean_dscore:.3f}",
+                        f"{np.mean(box_e):.2f}" if box_e else "n/a", f"{np.max(cls_e):.2f}" if cls_e else "n/a"]
             else:
                 cols = ["-"] * 6
             label = {"opencv": f"cv2.dnn/{args.dnn_engine}", "onnxruntime": "onnxruntime"}[rt]

@@ -16,13 +16,13 @@ import json
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from src.detector import read_model_meta  # noqa: E402
+from src.detector import read_model_meta, resolve_imgsz  # noqa: E402
 from src.preprocess import preprocess_image  # noqa: E402
 
 CALIB_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
@@ -86,7 +86,8 @@ def list_calib_images(calib_dir: Path, max_calib: int) -> List[Path]:
     return files
 
 
-def build_calibration_reader(image_paths: Sequence[Path], input_name: str, imgsz: int, synthetic_count: int = 0):
+def build_calibration_reader(image_paths: Sequence[Path], input_name: str, imgsz: Tuple[int, int],
+                             synthetic_count: int = 0):
     from onnxruntime.quantization import CalibrationDataReader
 
     class YoloCalibrationDataReader(CalibrationDataReader):
@@ -189,9 +190,12 @@ def main() -> None:
         inp = model.graph.input[0]
         input_name = inp.name
         dims = [d.dim_value for d in inp.type.tensor_type.shape.dim]
-        imgsz = int(args.imgsz or (dims[2] if len(dims) == 4 and dims[2] > 0 else meta.get("imgsz", 640)))
-        if args.imgsz and len(dims) == 4 and dims[2] > 0 and dims[2] != args.imgsz:
-            raise SystemExit(f"--imgsz {args.imgsz} не збігається зі статичним входом моделі {dims[2]}")
+        model_hw = (int(dims[2]), int(dims[3])) if len(dims) == 4 and dims[2] > 0 and dims[3] > 0 else None
+        try:
+            # (H, W): несквадратну модель калібруємо кадрами її форми; imgsz у meta може бути списком
+            imgsz = resolve_imgsz(args.imgsz, meta, model_hw)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
 
         auto = find_head_nodes_to_exclude(model, args.protect)
         nodes_to_exclude = sorted(set(auto) | set(manual))
@@ -248,7 +252,7 @@ def main() -> None:
 
     new_meta = dict(meta)
     new_meta.update({
-        "imgsz": imgsz,
+        "imgsz": imgsz[0] if imgsz[0] == imgsz[1] else list(imgsz),
         "precision": "fp16" if args.mode == "fp16" else "int8",
         "quant_mode": args.mode,
         "quant_format": args.format if args.mode == "static" else None,

@@ -132,7 +132,7 @@ class FFmpegSubprocessEngine(CaptureEngine):
             "-fflags", "nobuffer",
             "-flags", "low_delay",
             "-f", "v4l2",
-            "-input_format", pixel_format.lower(),
+            *(["-input_format", pixel_format.lower()] if pixel_format else []),
             "-video_size", f"{self.width}x{self.height}",
             "-framerate", str(int(fps)),
             "-i", str(device),
@@ -145,7 +145,7 @@ class FFmpegSubprocessEngine(CaptureEngine):
         self.proc: Optional[subprocess.Popen[bytes]] = subprocess.Popen(
             cmd, stdout=subprocess.PIPE, bufsize=0
         )
-        print(f"[FFmpeg] {device}: {pixel_format} {self.width}x{self.height} @ {fps} FPS -> bgr24 pipe")
+        print(f"[FFmpeg] {device}: {pixel_format or 'auto'} {self.width}x{self.height} @ {fps} FPS -> bgr24 pipe")
 
     def read(self) -> Tuple[bool, Optional[np.ndarray]]:
         if self.proc is None or self.proc.stdout is None:
@@ -342,6 +342,31 @@ def is_camera_source(source: str) -> bool:
     return s.isdigit() or s.startswith("/dev/video") or s.startswith("/dev/v4l/")
 
 
+# Нормалізація --pixel-format для кожного рушія: у V4L2 це FOURCC рівно з 4 символів,
+# у ffmpeg — назва -input_format. "" означає «не задавати формат, хай камера вибере сама».
+_PIXEL_FORMAT_ALIASES = {"mjpg": "mjpg", "mjpeg": "mjpg", "yuyv": "yuyv", "yuyv422": "yuyv", "yuy2": "yuyv",
+                         "raw": "raw", "none": "none", "": "none"}
+_V4L2_FOURCC = {"mjpg": "MJPG", "yuyv": "YUYV", "raw": "", "none": ""}
+_FFMPEG_INPUT_FORMAT = {"mjpg": "mjpeg", "yuyv": "yuyv422", "raw": "", "none": ""}
+
+
+def _canonical_pixel_format(pixel_format: str) -> str:
+    key = str(pixel_format or "").strip().lower()
+    if key not in _PIXEL_FORMAT_ALIASES:
+        raise ValueError(f"Невідомий --pixel-format '{pixel_format}'. Дозволено: mjpg, yuyv, raw, none")
+    return _PIXEL_FORMAT_ALIASES[key]
+
+
+def v4l2_fourcc(pixel_format: str) -> str:
+    """FOURCC для CAP_PROP_FOURCC ("" — не задавати)."""
+    return _V4L2_FOURCC[_canonical_pixel_format(pixel_format)]
+
+
+def ffmpeg_input_format(pixel_format: str) -> str:
+    """Значення для ffmpeg -input_format ("" — прапорець не передавати)."""
+    return _FFMPEG_INPUT_FORMAT[_canonical_pixel_format(pixel_format)]
+
+
 def create_capture(
     source: str = "/dev/video0",
     engine: str = "v4l2",
@@ -359,14 +384,15 @@ def create_capture(
         eng = engine.lower()
         if eng == "v4l2":
             cap = V4L2Engine(device=src_str, width=width, height=height, fps=fps,
-                             pixel_format="" if pixel_format.lower() == "none" else pixel_format.upper())
+                             pixel_format=v4l2_fourcc(pixel_format))
         elif eng == "ffmpeg":
             device = f"/dev/video{src_str}" if src_str.isdigit() else src_str
             cap = FFmpegSubprocessEngine(device=device, width=width, height=height, fps=fps,
-                                         pixel_format="mjpeg" if pixel_format.lower() == "mjpg" else pixel_format.lower())
+                                         pixel_format=ffmpeg_input_format(pixel_format))
         elif eng == "gstreamer":
             device = f"/dev/video{src_str}" if src_str.isdigit() else src_str
-            cap = GStreamerEngine(device=device, width=width, height=height, fps=fps, pixel_format=pixel_format)
+            cap = GStreamerEngine(device=device, width=width, height=height, fps=fps,
+                                  pixel_format=_canonical_pixel_format(pixel_format))
         else:
             raise ValueError(f"Невідомий capture-engine '{engine}'. Дозволено: v4l2, ffmpeg, gstreamer")
     else:

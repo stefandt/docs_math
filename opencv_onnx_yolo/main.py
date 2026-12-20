@@ -11,6 +11,7 @@ import numpy as np
 from src.capture import create_capture
 from src.detector import create_detector, load_class_names
 from src.draw import draw_detections, draw_hud
+from src.recorder import DeferredVideoWriter
 
 
 def parse_args() -> argparse.Namespace:
@@ -58,6 +59,13 @@ def parse_args() -> argparse.Namespace:
         default="mjpg",
         help="Формат камери: mjpg (за замовчуванням; потрібен у WSL2+usbipd), yuyv/raw або none",
     )
+    parser.add_argument(
+        "--flip",
+        choices=["none", "h", "v", "both"],
+        default="none",
+        help="Віддзеркалити кадр до інференсу: h — по горизонталі (якщо камера дає дзеркальне зображення), "
+        "v — по вертикалі, both — поворот на 180°",
+    )
     parser.add_argument("--conf", type=float, default=0.25, help="Поріг впевненості")
     parser.add_argument("--iou", type=float, default=0.45, help="Поріг IoU для NMS")
     parser.add_argument("--classes", default="config/coco80.names", help="Файл із назвами класів")
@@ -96,26 +104,30 @@ def main() -> None:
         f"runtime={detector.runtime_name} | {detector.backend_desc}"
     )
 
-    cap = create_capture(
-        source=args.source,
-        engine=args.engine,
-        width=args.width,
-        height=args.height,
-        fps=args.fps,
-        threaded=args.threaded,
-        pixel_format=args.pixel_format,
-    )
+    try:
+        cap = create_capture(
+            source=args.source,
+            engine=args.engine,
+            width=args.width,
+            height=args.height,
+            fps=args.fps,
+            threaded=args.threaded,
+            pixel_format=args.pixel_format,
+        )
+    except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        print(f"[ERROR] {exc}")
+        raise SystemExit(1) from exc
 
-    writer: Optional[cv2.VideoWriter] = None
+    writer: Optional[DeferredVideoWriter] = None
     window_title = f"YOLO ONNX ({cap.name} | {detector.runtime_name})"
     show_window = not args.headless
 
     if show_window:
         cv2.namedWindow(window_title, cv2.WINDOW_NORMAL)
 
+    flip_code = {"none": None, "h": 1, "v": 0, "both": -1}[args.flip]
     infer_times: list[float] = []
     t_start: Optional[float] = None
-    record_fps = float(args.fps)  # уточнюється за виміряним FPS (див. нижче)
     prev_t = time.perf_counter()
     fps_smooth = 0.0
     frame_idx = 0
@@ -130,6 +142,10 @@ def main() -> None:
                 else:
                     print(f"[INFO] Потік завершено після {frame_idx} кадрів.")
                 break
+
+            if flip_code is not None:
+                # До інференсу: бокси, показ, --save і --record узгоджені з розвернутим кадром
+                frame = cv2.flip(frame, flip_code)
 
             if frame_idx == 0:
                 for _ in range(max(0, args.warmup)):
@@ -160,14 +176,12 @@ def main() -> None:
 
             if args.record:
                 if writer is None:
-                    h, w = frame.shape[:2]
-                    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-                    # Реальний FPS обробки, а не бажаний FPS камери, інакше відео відтворюється надто швидко
-                    if cap.is_live and fps_smooth > 0:
-                        record_fps = fps_smooth
-                    elif not cap.is_live and hasattr(cap, "cap"):
-                        record_fps = cap.cap.get(cv2.CAP_PROP_FPS) or record_fps
-                    writer = cv2.VideoWriter(args.record, fourcc, max(1.0, record_fps), (w, h))
+                    # Файл: FPS із контейнера. Живе джерело: FPS вимірюється за першими кадрами
+                    # наскрізно (захоплення + інференс + показ), інакше відео програється надто швидко.
+                    fixed_fps = None
+                    if not cap.is_live and hasattr(cap, "cap"):
+                        fixed_fps = cap.cap.get(cv2.CAP_PROP_FPS) or float(args.fps)
+                    writer = DeferredVideoWriter(args.record, fixed_fps=fixed_fps)
                 writer.write(frame)
 
             if args.headless:
@@ -202,7 +216,7 @@ def main() -> None:
             print(f"[INFO] Збережено кадр: {out_path}")
         if writer is not None:
             writer.release()
-            print(f"[INFO] Збережено відео: {args.record}")
+            print(f"[INFO] Збережено відео: {args.record} ({writer.fps or 0:.1f} FPS)")
         cap.release()
         if show_window:
             cv2.destroyAllWindows()

@@ -44,6 +44,31 @@ def read_model_meta(model_path: str | Path) -> dict:
     return {}
 
 
+def read_onnx_input_hw(model_path: str | Path) -> Optional[Tuple[int, int]]:
+    """Статичні (H, W) першого входу ONNX через пакет onnx; None, якщо onnx немає або вхід динамічний.
+
+    Потрібно для cv2.dnn без .meta.json: інакше розмір входу вгадується (640) і невідповідність
+    --imgsz видно лише як незрозумілу помилку OpenCV про форму тензора.
+    """
+    try:
+        import onnx
+    except ImportError:
+        return None
+    try:
+        model = onnx.load(str(model_path), load_external_data=False)
+    except Exception:  # пошкоджений файл: хай про це скаже сам OpenCV при читанні мережі
+        return None
+    init_names = {init.name for init in model.graph.initializer}
+    for inp in model.graph.input:
+        if inp.name in init_names:
+            continue
+        dims = inp.type.tensor_type.shape.dim
+        if len(dims) == 4 and all(d.HasField("dim_value") and d.dim_value > 0 for d in dims[2:]):
+            return int(dims[2].dim_value), int(dims[3].dim_value)
+        return None
+    return None
+
+
 def opencv_has_onnxruntime() -> bool:
     """True, якщо ЦЕЙ OpenCV зібрано з -DWITH_ONNXRUNTIME=ON.
 
@@ -174,8 +199,9 @@ def decode_yolov8_output(
     )
     boxes_xyxy = scale_boxes(boxes_xyxy, info)
 
-    # Class-aware NMS через зсув координат за class_id
-    max_wh = 4096.0
+    # Class-aware NMS через зсув координат за class_id. Бокси вже в координатах вихідного кадру,
+    # тому зсув має перевищувати його розмір (стала 4096 зливала класи на великих фото).
+    max_wh = float(max(info.orig_shape) + 1)
     offsets = (class_ids.astype(np.float32) * max_wh)[:, None]
     nms_xyxy = boxes_xyxy + offsets
 
@@ -311,7 +337,10 @@ class YoloOpenCVDetector(BaseYoloDetector):
         dnn_engine: str = "auto",
         threads: int = 0,
     ) -> None:
-        super().__init__(model_path, imgsz, conf_thres, iou_thres, class_names)
+        model_hw = None
+        if not read_model_meta(model_path).get("input_shape"):
+            model_hw = read_onnx_input_hw(model_path)
+        super().__init__(model_path, imgsz, conf_thres, iou_thres, class_names, model_hw=model_hw)
         if threads > 0:
             cv2.setNumThreads(int(threads))
         self.net, self.backend_desc = load_opencv_onnx_net(self.model_path, engine=dnn_engine)
@@ -346,6 +375,11 @@ class YoloOrtDirectDetector(BaseYoloDetector):
                 "Використайте --runtime opencv або `pip install onnxruntime`."
             ) from exc
 
+        if not Path(model_path).exists():  # до створення сесії, щоб не показувати сиру помилку ORT
+            raise FileNotFoundError(
+                f"Файл моделі не знайдено: {model_path}\n"
+                "Спочатку експортуйте модель: python scripts/export_yolo.py"
+            )
         sess_opts = ort.SessionOptions()
         sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         if threads > 0:
