@@ -1,5 +1,6 @@
 """Camera lifecycle, configuration and live preview."""
 
+import sys
 from dataclasses import dataclass
 
 import cv2
@@ -84,11 +85,39 @@ def warm_up(capture: cv2.VideoCapture, frame_count: int) -> bool:
     return ok
 
 
-def stream(capture: cv2.VideoCapture, window_name: str = "Live Stream") -> int:
-    """Display frames until ``q`` is pressed or reading fails.
+def format_mismatches(config: CameraConfig, info: CaptureInfo) -> list[str]:
+    """Describe requested settings that the driver replaced with other values."""
 
-    Returns the number of frames displayed. The caller owns the capture and
-    remains responsible for releasing it.
+    mismatches = []
+    if info.fourcc != config.fourcc:
+        mismatches.append(f"format {config.fourcc} -> {info.fourcc}")
+    if (info.width, info.height) != (config.width, config.height):
+        mismatches.append(
+            f"resolution {config.width}x{config.height} -> {info.width}x{info.height}"
+        )
+    # Drivers often report e.g. 30.000030 for 30 FPS; 0 means "unknown", not a mismatch.
+    if info.fps > 0 and abs(info.fps - config.fps) > 0.5:
+        mismatches.append(f"fps {config.fps:g} -> {info.fps:g}")
+    return mismatches
+
+
+def window_closed(window_name: str) -> bool:
+    """Return True once the user has closed the preview window."""
+
+    return cv2.getWindowProperty(window_name, cv2.WND_PROP_VISIBLE) < 1
+
+
+def stream(
+    capture: cv2.VideoCapture,
+    window_name: str = "Live Stream",
+    flip_code: int | None = None,
+) -> int:
+    """Display frames until ``q`` is pressed or the window is closed.
+
+    ``flip_code`` is passed to ``cv2.flip`` (1 horizontal, 0 vertical, -1 both);
+    ``None`` shows frames as captured. Returns the number of frames displayed.
+    Raises ``CameraError`` if the camera stops delivering frames. The caller owns
+    the capture and remains responsible for releasing it.
     """
 
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
@@ -96,10 +125,15 @@ def stream(capture: cv2.VideoCapture, window_name: str = "Live Stream") -> int:
     while True:
         ok, frame = capture.read()
         if not ok:
-            break
+            raise CameraError(f"camera stopped delivering frames after {displayed} frames")
+        if flip_code is not None:
+            frame = cv2.flip(frame, flip_code)
         cv2.imshow(window_name, frame)
         displayed += 1
         if (cv2.waitKey(1) & 0xFF) == ord("q"):
+            break
+        # imshow() would silently re-create a window closed with the title-bar button.
+        if window_closed(window_name):
             break
     return displayed
 
@@ -111,8 +145,12 @@ def run_camera(config: CameraConfig, window_name: str = "Live Stream") -> int:
     try:
         if not warm_up(capture, config.warmup_frames):
             raise CameraError("camera did not provide a frame during warm-up")
-        print(f"Camera: {capture_info(capture)}")
-        return stream(capture, window_name)
+        info = capture_info(capture)
+        print(f"Camera: {info}")
+        mismatches = format_mismatches(config, info)
+        if mismatches:
+            print(f"Warning: driver changed {', '.join(mismatches)}", file=sys.stderr)
+        return stream(capture, window_name, config.flip_code)
     finally:
         capture.release()
         cv2.destroyAllWindows()

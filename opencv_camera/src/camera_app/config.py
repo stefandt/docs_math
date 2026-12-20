@@ -4,11 +4,20 @@ from dataclasses import dataclass
 
 import cv2
 
-
 _BACKENDS = {
     "any": cv2.CAP_ANY,
     "v4l2": cv2.CAP_V4L2,
 }
+
+# cv2.flip flipCode: 1 = horizontal (mirror), 0 = vertical, -1 = both (180° rotation).
+_FLIP_CODES: dict[str, int | None] = {
+    "none": None,
+    "h": 1,
+    "v": 0,
+    "both": -1,
+}
+
+FLIP_CHOICES = tuple(_FLIP_CODES)
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,6 +32,7 @@ class CameraConfig:
     fourcc: str = "MJPG"
     buffer_size: int = 1
     warmup_frames: int = 10
+    flip: str = "none"
 
     def __post_init__(self) -> None:
         if self.device < 0:
@@ -40,6 +50,8 @@ class CameraConfig:
             raise ValueError("buffer_size must be positive")
         if self.warmup_frames < 0:
             raise ValueError("warmup_frames cannot be negative")
+        if self.flip not in _FLIP_CODES:
+            raise ValueError(f"flip must be one of: {', '.join(FLIP_CHOICES)}")
 
     @property
     def backend_id(self) -> int:
@@ -52,3 +64,9 @@ class CameraConfig:
         """Return the numeric FOURCC value expected by OpenCV."""
 
         return cv2.VideoWriter_fourcc(*self.fourcc)
+
+    @property
+    def flip_code(self) -> int | None:
+        """Return the ``cv2.flip`` code, or ``None`` when frames are not flipped."""
+
+        return _FLIP_CODES[self.flip]
