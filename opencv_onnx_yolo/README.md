@@ -448,6 +448,48 @@ python scripts/benchmark.py --models models/yolov8n.onnx models/yolov8n_int8.onn
 
 > **Який рушій обирати.** На `Snapdragon 8cx Gen 2` виміряно: INT8 на `--dnn-engine ort` швидший за INT8 на `auto` у 7,6–10,4×, а `auto` на INT8 повільніший за власний FP32 у 2,07–2,67× (розділ «Результати», п. 3.1 і 3.5). Для FP32 найкращий рушій залежить від моделі й машини (там само, п. 3.1 і 4.1). Обидва рушії порівнюю на кожному новому пристрої.
 
+### GPU NVIDIA (x86_64 WSL2, `--device cuda`)
+
+Працює лише з `--runtime onnxruntime`: OpenCV зібрано без CUDA. Пакет `onnxruntime-gpu` замінює CPU-пакет `onnxruntime` (обидва дають модуль `onnxruntime`), бібліотеки CUDA/cuDNN ставляться з pip, CUDA Toolkit не потрібен:
+
+```bash
+~/onnx-env/bin/pip uninstall -y onnxruntime
+~/onnx-env/bin/pip install "onnxruntime-gpu[cuda,cudnn]==1.26.0"   # остання версія під CUDA 12
+```
+
+`onnxruntime-gpu` 1.27+ зібрані під CUDA 13 і потребують драйвера NVIDIA ≥ 580 (у Windows); з драйвером 560 (CUDA 12.6) працює 1.26.0. Для GPU модель конвертую у **FP16**, а не INT8: QDQ INT8 на CUDA EP повільніший за FP32.
+
+```bash
+python scripts/quantize_onnx.py --input models/yolov8s.onnx --output models/yolov8s_fp16.onnx --mode fp16
+python main.py --model models/yolov8s_fp16.onnx --source /dev/video0 --runtime onnxruntime --device cuda --threaded
+```
+
+#### CPU vs GPU, FP32, усі моделі
+
+Стенд: AMD Ryzen 7 3800X (8 ядер / 16 потоків), NVIDIA RTX 3060 12 ГБ (драйвер 560.94), WSL2, `onnxruntime-gpu` 1.26.0, вхід 640×640, batch 1. CPU: ORT, усі потоки (`--threads 0`). CUDA EP за замовчуванням: `use_tf32=1`, `cudnn_conv_algo_search=EXHAUSTIVE`.
+
+Три способи виміру GPU:
+
+* **E2E** — `benchmark.py --device cuda --runs 200` (як у `main.py`): вхід і вихід копіюються між CPU та GPU при кожному виклику `session.run`.
+* **GPU** — IOBinding: вхід і вихід лишаються у відеопам'яті, час від запуску до `synchronize_outputs()`.
+* **GPU + граф** — те саме з `enable_cuda_graph=1`: весь граф запускається одним викликом CUDA Graph.
+
+Пік FP32 RTX 3060 — **12,74 TFLOPS** (3584 ядра × 2 FLOP за FMA × 1,777 ГГц boost за специфікацією). Для GeForce Ampere щільний TF32 на тензорних ядрах має той самий пік, тому TF32 його не підвищує. FLOPs порахував за Conv-шарами ONNX-графа; вони збігаються з цифрами Ultralytics. «% піку» = FLOPs / час / 12,74 TFLOPS.
+
+| Модель | GFLOPs | CPU, мс | GPU E2E, мс | Прискорення E2E | % піку (E2E) | GPU, мс | % піку (GPU) | GPU + граф, мс | % піку (граф) |
+| :----- | -----: | ------: | ----------: | --------------: | -----------: | ------: | -----------: | -------------: | ------------: |
+| `yolov8n` | 8,7 | 31,8 | 9,1 | 3,5× | 7,5 % | 7,1 | 9,6 % | 4,4 | 15,5 % |
+| `yolov8s` | 28,6 | 68,5 | 10,1 | 6,8× | 22,2 % | 9,0 | 24,9 % | 7,4 | 30,3 % |
+| `yolov8s-oiv7` | 29,7 | 76,8 | 15,3 | 5,0× | 15,3 % | 9,1 | 25,6 % | 8,0 | 29,1 % |
+| `yolov8x` | 257,8 | 424,1 | 45,5 | 9,3× | 44,5 % | 44,6 | 45,3 % | 42,6 | 47,5 % |
+
+Висновки:
+
+* **Малі моделі не завантажують GPU.** У `yolov8n` навіть без копіювань ~7 мс — це майже фіксована ціна запуску сотень окремих CUDA-ядер; у WSL2 кожен запуск дорожчий через паравіртуалізацію GPU. CUDA Graph прибирає ці витрати: `yolov8n` прискорюється з 7,1 до 4,4 мс, а `yolov8x` майже не змінюється (42,6 мс), бо там домінують самі обчислення.
+* **`yolov8s-oiv7` втрачає час на копіювання виходу**: тензор `1×605×8400` float32 — це 20 МБ на кадр проти 2,8 МБ у COCO-моделей. Тому в E2E вона на 5 мс повільніша за `yolov8s`, хоча на GPU вони рівні.
+* **Стеля ~45–48 % піку** для `yolov8x` типова для згорткових мереж із batch 1 у FP32. Решта: обмеження пропускною здатністю пам'яті (360 ГБ/с), неповні хвилі SM на малих картах ознак, неконволюційні шари (SiLU, Concat, Upsample). FP16 (`--mode fp16`) задіює тензорні ядра FP16: з ними `yolov8s` — 8,7 мс E2E за тих самих детекцій.
+* **CPU досягає 0,27–0,61 TFLOPS.** Прискорення GPU зростає з розміром моделі: від 3,5× для `yolov8n` до 9,3× для `yolov8x`.
+
 ### Крок 6. Запуск у реальному часі
 
 ```bash

@@ -366,6 +366,7 @@ class YoloOrtDirectDetector(BaseYoloDetector):
         iou_thres: float = 0.45,
         class_names: Optional[Sequence[str]] = None,
         threads: int = 0,
+        device: str = "cpu",
     ) -> None:
         try:
             import onnxruntime as ort
@@ -384,9 +385,23 @@ class YoloOrtDirectDetector(BaseYoloDetector):
         sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         if threads > 0:
             sess_opts.intra_op_num_threads = int(threads)
-        self.session = ort.InferenceSession(
-            str(model_path), sess_options=sess_opts, providers=["CPUExecutionProvider"]
-        )
+        if device == "cuda":
+            if hasattr(ort, "preload_dlls"):  # бібліотеки CUDA/cuDNN з pip-пакетів nvidia-*
+                ort.preload_dlls()
+            if "CUDAExecutionProvider" not in ort.get_available_providers():
+                raise RuntimeError(
+                    f"CUDAExecutionProvider недоступний (є: {ort.get_available_providers()}). "
+                    "Встановіть: pip uninstall -y onnxruntime && pip install 'onnxruntime-gpu[cuda,cudnn]'"
+                )
+            providers = [("CUDAExecutionProvider", {"device_id": 0}), "CPUExecutionProvider"]
+        elif device == "cpu":
+            providers = ["CPUExecutionProvider"]
+        else:
+            raise ValueError(f"Невідомий device '{device}'. Дозволено: cpu, cuda")
+        self.session = ort.InferenceSession(str(model_path), sess_options=sess_opts, providers=providers)
+        if device == "cuda" and "CUDAExecutionProvider" not in self.session.get_providers():
+            # ORT мовчки відкочується на CPU, якщо CUDA EP не ініціалізувався (немає libcudnn тощо)
+            raise RuntimeError("Не вдалося ініціалізувати CUDAExecutionProvider; див. попередження ORT вище")
         inp = self.session.get_inputs()[0]
         dims = inp.shape
         model_hw = (int(dims[2]), int(dims[3])) if len(dims) == 4 and all(isinstance(d, int) for d in dims[2:]) else None
@@ -409,9 +424,12 @@ def create_detector(
     iou_thres: float = 0.45,
     class_names: Optional[Sequence[str]] = None,
     threads: int = 0,
+    device: str = "cpu",
 ) -> BaseYoloDetector:
     if runtime == "opencv":
+        if device != "cpu":
+            raise ValueError("--device cuda підтримується лише з --runtime onnxruntime (OpenCV зібрано без CUDA)")
         return YoloOpenCVDetector(model_path, imgsz, conf_thres, iou_thres, class_names, dnn_engine, threads)
     if runtime == "onnxruntime":
-        return YoloOrtDirectDetector(model_path, imgsz, conf_thres, iou_thres, class_names, threads)
+        return YoloOrtDirectDetector(model_path, imgsz, conf_thres, iou_thres, class_names, threads, device)
     raise ValueError(f"Невідомий runtime '{runtime}'. Дозволено: opencv, onnxruntime")

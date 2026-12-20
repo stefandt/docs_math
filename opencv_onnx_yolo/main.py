@@ -55,6 +55,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--threads", type=int, default=0, help="Кількість CPU-потоків (0 = за замовчуванням рушія)")
     parser.add_argument(
+        "--device",
+        choices=["cpu", "cuda"],
+        default="cpu",
+        help="Пристрій для --runtime onnxruntime: cpu або cuda (GPU NVIDIA, потрібен onnxruntime-gpu)",
+    )
+    parser.add_argument(
         "--pixel-format",
         default="mjpg",
         help="Формат камери: mjpg (за замовчуванням; потрібен у WSL2+usbipd), yuyv/raw або none",
@@ -96,6 +102,7 @@ def main() -> None:
             iou_thres=args.iou,
             class_names=class_names,
             threads=args.threads,
+            device=args.device,
         )
     except (RuntimeError, ValueError, FileNotFoundError) as exc:
         raise SystemExit(f"[ERROR] {exc}") from None

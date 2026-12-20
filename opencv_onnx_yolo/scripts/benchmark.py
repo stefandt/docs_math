@@ -49,6 +49,7 @@ def parse_args() -> argparse.Namespace:
                    help="Можна кілька: кожна модель проганяється у кожному рушії")
     p.add_argument("--dnn-engine", choices=["auto", "opencv", "ort"], default="auto")
     p.add_argument("--threads", type=int, default=0)
+    p.add_argument("--device", choices=["cpu", "cuda"], default="cpu", help="Для onnxruntime: cpu або cuda")
     p.add_argument("--warmup", type=int, default=5)
     p.add_argument("--runs", type=int, default=30)
     p.add_argument("--conf", type=float, default=0.25)
@@ -78,7 +79,8 @@ def main() -> None:
     for rt in args.runtimes:
         for mi, mp in enumerate(args.models):
             det = create_detector(mp, runtime=rt, dnn_engine=args.dnn_engine, conf_thres=args.conf,
-                                  iou_thres=args.iou, class_names=names, threads=args.threads)
+                                  iou_thres=args.iou, class_names=names, threads=args.threads,
+                                  device=args.device)
             blobs = [preprocess_image(im, det.imgsz) for im in imgs]
             for _ in range(max(0, args.warmup)):
                 det.forward_raw(blobs[0][0])
@@ -108,7 +110,7 @@ def main() -> None:
                         f"{np.mean(box_e):.2f}" if box_e else "n/a", f"{np.max(cls_e):.2f}" if cls_e else "n/a"]
             else:
                 cols = ["-"] * 6
-            label = {"opencv": f"cv2.dnn/{args.dnn_engine}", "onnxruntime": "onnxruntime"}[rt]
+            label = {"opencv": f"cv2.dnn/{args.dnn_engine}", "onnxruntime": f"ort/{args.device}"}[rt]
             nm = Path(mp).name if len(Path(mp).name) <= 26 else "…" + Path(mp).name[-25:]
             print(f"{nm:<26} {label:<12} {Path(mp).stat().st_size / 2**20:>6.1f} {t.mean():>8.1f} "
                   f"{np.percentile(t, 50):>7.1f} {np.percentile(t, 95):>7.1f} "

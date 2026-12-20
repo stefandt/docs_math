@@ -6,5 +6,5 @@
 # Сам запуск main.py з --runtime opencv цих пакетів не потребує.
 onnx>=1.16.0
 onnxruntime>=1.20.0
-# Лише для scripts/quantize_onnx.py --mode fp16:
-# onnxconverter-common>=1.14.0
+# Для GPU NVIDIA (--device cuda) замість onnxruntime, див. README «GPU NVIDIA»:
+# onnxruntime-gpu[cuda,cudnn]==1.26.0

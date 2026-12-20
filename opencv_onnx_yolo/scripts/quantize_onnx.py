@@ -207,12 +207,12 @@ def main() -> None:
             return
 
         if args.mode == "fp16":
-            try:
-                from onnxconverter_common import float16
-            except ImportError as exc:
-                raise SystemExit("Для fp16: pip install onnxconverter-common") from exc
-            print("[INFO] FP16 (keep_io_types=True). Увага: на більшості CPU це НЕ прискорює, лише зменшує файл.")
-            onnx.save(float16.convert_float_to_float16(model, keep_io_types=True), str(out_path))
+            # Конвертер із самого ORT: onnxconverter-common 1.16 ламає YOLOv8 на вузлах Resize
+            # ("Type (tensor(float)) of output arg ... Resize_output_0 ... does not match tensor(float16)")
+            ## from onnxconverter_common import float16
+            from onnxruntime.transformers.float16 import convert_float_to_float16
+            print("[INFO] FP16 (keep_io_types=True). Прискорює на GPU (--device cuda); на більшості CPU лише зменшує файл.")
+            onnx.save(convert_float_to_float16(model, keep_io_types=True), str(out_path))
         else:
             from onnxruntime.quantization import (CalibrationMethod, QuantFormat, QuantType,
                                                   quantize_dynamic, quantize_static)
