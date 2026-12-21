@@ -248,8 +248,10 @@ yolo_opencv_onnx/
 ├── run.txt                      # Готові команди запуску
 ├── config/
 │   ├── coco80.names             # 80 класів COCO
+│   ├── coco80_uk.names          # Ті самі 80 класів українською
 │   ├── objects365.names         # 365 класів Objects365 (англійською)
 │   ├── objects365_uk.names      # Ті самі 365 класів українською
+│   ├── objects365_dfine.names   # 365 класів у порядку D-FINE (і objects365_dfine_uk.names)
 │   └── open-images.names        # 601 клас Google Open Images V7
 ├── docs/REVIEW.md               # Review вихідного прикладу: знахідки, перевірки, що змінено
 ├── models/                      # *.onnx та *.meta.json (створюються скриптами)
@@ -261,11 +263,13 @@ yolo_opencv_onnx/
 │   ├── capture.py               # V4L2 MJPG, FFmpeg subprocess, GStreamer, файли/RTSP, ThreadedCapture
 │   ├── preprocess.py            # letterbox + blobFromImage (спільний для калібрування й інференсу)
 │   ├── detector.py              # cv2.dnn (auto/opencv/ort) + прямий onnxruntime; декодер YOLOv8/11/26
+│   ├── detr.py                  # RF-DETR і D-FINE: препроцесинг, декодер, детектори
 │   ├── metrics.py               # recall/precision/IoU між наборами детекцій
 │   └── draw.py                  # Малювання боксів, міток і HUD
 ├── scripts/
 │   ├── inspect_opencv_dnn.py    # Що вміє наша збірка OpenCV і який engine буде обрано
 │   ├── export_yolo.py           # .pt -> статичний ONNX (лише export-env)
+│   ├── fetch_detr.py            # Готові RF-DETR / D-FINE ONNX -> models/
 │   ├── fetch_calib_coco128.py   # COCO128: 96 кадрів у calib + 32 у eval
 │   ├── collect_calib.py         # Додаткові кадри з нашої камери
 │   ├── quantize_onnx.py         # Static INT8 (QDQ), dynamic INT8, FP16; захист голови
@@ -528,7 +532,7 @@ python main.py --model models/yolov8n.onnx --source rtsp://USER:PASS@IP:554/stre
 | `--model` | `models/yolov8n.onnx` | шлях | Модель `.onnx` |
 | `--classes` | `config/coco80.names` | шлях | Файл назв класів; **має відповідати моделі**, інакше підписи хибні |
 | `--conf` | `0.25` | `0…1` | Поріг впевненості: слабші детекції відкидаються |
-| `--iou` | `0.45` | `0…1` | Поріг перекриття для NMS; менше значення прибирає більше рамок-дублікатів |
+| `--iou` | `0.45` | `0…1` | Поріг перекриття для NMS; менше значення прибирає більше рамок-дублікатів. DETR його не використовує |
 | `--imgsz` | з моделі | ціле | Розмір входу; зазвичай не потрібен, при розбіжності з моделлю — помилка |
 | **Джерело кадрів** | | | |
 | `--source` | `/dev/video0` | камера, відео, фото, RTSP | Звідки брати кадри |
@@ -563,7 +567,9 @@ python main.py --model models/yolov8n.onnx --source rtsp://USER:PASS@IP:554/stre
 
 | Модель | Набір даних | Класів | Файл назв |
 | :----- | :---------- | :----: | :-------- |
-| `yolo26m.onnx` | COCO | 80 | `config/coco80.names` |
+| `yolo26m.onnx` | COCO | 80 | `config/coco80.names` або `config/coco80_uk.names` (українською) |
+| `rfdetr_medium.onnx` | COCO | 80 | `config/coco80.names` або `config/coco80_uk.names` |
+| `dfine_m_obj365.onnx` | Objects365 | 365 | `config/objects365_dfine.names` або `config/objects365_dfine_uk.names` (**інший порядок**, ніж `objects365.names`) |
 | `yolo26m-objv1-150.onnx` | Objects365 | 365 | `config/objects365.names` або `config/objects365_uk.names` (українською) |
 | `yolov8s-oiv7.onnx` | Google Open Images V7 | 601 | `config/open-images.names` |
 
@@ -600,6 +606,24 @@ v4l2-ctl -d /dev/video0 --set-ctrl=exposure_dynamic_framerate=0
 | `yolo26m` | CPU | `136,4` | `6,4` |
 | `yolo26m` | RTX 3060 | `17,6` | `28,5` |
 | `yolo26m-objv1-150` | RTX 3060 | `20,3` | `26,8` |
+
+#### RF-DETR і D-FINE (родина DETR)
+
+Трансформерні детектори без NMS з ліцензією **Apache-2.0**. Готові ONNX-моделі завантажує скрипт (версії зафіксовано, SHA-256 перевіряється); середовище `export-env` не потрібне:
+
+```bash
+python scripts/fetch_detr.py --model rfdetr_medium      # 80 класів COCO; є також rfdetr_nano, rfdetr_small
+python scripts/fetch_detr.py --model dfine_m_obj365     # 365 класів Objects365
+
+~/onnx-env/bin/python main.py --model models/rfdetr_medium.onnx --classes config/coco80_uk.names --runtime onnxruntime --device cuda --threaded --flip h --conf 0.4
+~/onnx-env/bin/python main.py --model models/dfine_m_obj365.onnx --classes config/objects365_dfine_uk.names --runtime onnxruntime --device cuda --threaded --flip h --conf 0.4
+```
+
+* **Вибір декодера.** `main.py` розпізнає модель за полем `"arch"` (`rfdetr` або `dfine`) у `.meta.json`; без цього файлу програма зупиниться з поясненням.
+* **Препроцесинг.** Кадр розтягується до квадрата без полів. RF-DETR додатково нормалізує вхід за ImageNet, D-FINE — ні.
+* **Класи.** Службові й пропущені стовпці виходу відкидаються: `91 → 80` (COCO), `366 → 365` (Objects365).
+* **Обмеження.** Лише FP32: `quantize_onnx.py` і `benchmark.py` підтримують тільки YOLO і зупиняться з повідомленням.
+* **Перевірено:** `rfdetr_medium` і `dfine_m_obj365` на `onnxruntime` (CPU, CUDA) і `cv2.dnn` (`auto`). `rfdetr_nano` і `rfdetr_small` не запускалися.
 
 ### Крок 7. Юніт-тести
 

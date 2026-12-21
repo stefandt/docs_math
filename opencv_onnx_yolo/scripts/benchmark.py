@@ -20,7 +20,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from src.detector import create_detector, decode_yolov8_output, load_class_names  # noqa: E402
+from src.detector import create_detector, decode_yolov8_output, load_class_names, read_model_meta  # noqa: E402
 from src.metrics import AgreementStats, split_raw_diff  # noqa: E402
 from src.preprocess import preprocess_image  # noqa: E402
 
@@ -60,6 +60,9 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    for mp in args.models:
+        if read_model_meta(mp).get("arch"):
+            raise SystemExit(f"[ERROR] {mp}: benchmark.py підтримує лише YOLO. Швидкість DETR: main.py --headless")
     names = load_class_names(args.classes)
     imgs = collect_images(args.images, args.max_images)
     if not imgs:

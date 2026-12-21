@@ -3,3 +3,5 @@ v4l2-ctl -d /dev/video0 --set-ctrl=exposure_dynamic_framerate=0
 ~/onnx-env/bin/python main.py --model models/yolo26m.onnx --runtime onnxruntime --device cuda --threaded --flip h --conf 0.15
 ~/onnx-env/bin/python main.py --model models/yolo26m-objv1-150.onnx --classes config/objects365.names --runtime onnxruntime --device cuda --threaded --flip h --conf 0.15
 ~/onnx-env/bin/python main.py --model models/yolo26m-objv1-150.onnx --classes config/objects365_uk.names --runtime onnxruntime --device cuda --threaded --flip h --conf 0.15
+~/onnx-env/bin/python main.py --model models/rfdetr_medium.onnx --classes config/coco80_uk.names --runtime onnxruntime --device cuda --threaded --flip h --conf 0.4
+~/onnx-env/bin/python main.py --model models/dfine_m_obj365.onnx --classes config/objects365_dfine_uk.names --runtime onnxruntime --device cuda --threaded --flip h --conf 0.4

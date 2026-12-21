@@ -282,7 +282,7 @@ def resolve_imgsz(
     return normalize_imgsz(tuple(meta_imgsz) if isinstance(meta_imgsz, list) else int(meta_imgsz))
 
 
-class BaseYoloDetector:
+class BaseDetector:
     runtime_name: str
     backend_desc: str
 
@@ -334,7 +334,7 @@ class BaseYoloDetector:
         return detections, infer_ms
 
 
-class YoloOpenCVDetector(BaseYoloDetector):
+class YoloOpenCVDetector(BaseDetector):
     """Інференс YOLO ONNX через cv2.dnn (ENGINE_OPENCV за замовчуванням; ENGINE_ORT — за вибором)."""
 
     runtime_name = "opencv"
@@ -365,7 +365,7 @@ class YoloOpenCVDetector(BaseYoloDetector):
         return np.asarray(out, dtype=np.float32)
 
 
-class YoloOrtDirectDetector(BaseYoloDetector):
+class YoloOrtDirectDetector(BaseDetector):
     """Прямий інференс через пакет onnxruntime (еталон для порівняння з cv2.dnn)."""
 
     runtime_name = "onnxruntime"
@@ -437,11 +437,26 @@ def create_detector(
     class_names: Optional[Sequence[str]] = None,
     threads: int = 0,
     device: str = "cpu",
-) -> BaseYoloDetector:
+) -> BaseDetector:
+    """Детектор за runtime і архітектурою: "arch" у .meta.json ("rfdetr", "dfine") -> DETR, інакше YOLO."""
+    from .detr import IMAGENET_NORM, DetrOpenCVDetector, DetrOrtDetector  # тут, бо detr імпортує цей модуль
+
+    is_detr = read_model_meta(model_path).get("arch") in IMAGENET_NORM
     if runtime == "opencv":
         if device != "cpu":
             raise ValueError("--device cuda підтримується лише з --runtime onnxruntime (OpenCV зібрано без CUDA)")
-        return YoloOpenCVDetector(model_path, imgsz, conf_thres, iou_thres, class_names, dnn_engine, threads)
-    if runtime == "onnxruntime":
-        return YoloOrtDirectDetector(model_path, imgsz, conf_thres, iou_thres, class_names, threads, device)
-    raise ValueError(f"Невідомий runtime '{runtime}'. Дозволено: opencv, onnxruntime")
+        cls = DetrOpenCVDetector if is_detr else YoloOpenCVDetector
+        det = cls(model_path, imgsz, conf_thres, iou_thres, class_names, dnn_engine, threads)
+        outputs = det.net.getUnconnectedOutLayersNames()
+    elif runtime == "onnxruntime":
+        cls = DetrOrtDetector if is_detr else YoloOrtDirectDetector
+        det = cls(model_path, imgsz, conf_thres, iou_thres, class_names, threads, device)
+        outputs = [o.name for o in det.session.get_outputs()]
+    else:
+        raise ValueError(f"Невідомий runtime '{runtime}'. Дозволено: opencv, onnxruntime")
+    if not is_detr and "pred_boxes" in outputs:  # декодер YOLO прочитав би логіти DETR як бокси
+        raise ValueError(
+            f"{model_path} — модель DETR, але поруч немає .meta.json з полем \"arch\". "
+            "Завантажте її через scripts/fetch_detr.py."
+        )
+    return det

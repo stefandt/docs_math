@@ -9,11 +9,12 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.capture import CaptureEngine, ThreadedCapture, resolve_v4l2_index
-from src.detector import decode_yolov8_output, resolve_engine, resolve_imgsz
+from src.detector import decode_yolov8_output, load_class_names, resolve_engine, resolve_imgsz
 from src.metrics import AgreementStats, iou_xyxy
 from src.detector import Detection
 from src.draw import draw_detections, draw_hud
 from src.preprocess import letterbox, preprocess_image, scale_boxes
+from src.detr import COCO91_IDS, decode_detr_output, preprocess_detr, split_outputs
 from scripts.quantize_onnx import find_head_nodes_to_exclude
 
 try:
@@ -101,6 +102,53 @@ class TestDecodeAndDraw(unittest.TestCase):
         out[0, :, 5] = [320, 320, 100, 200, 0.1, 0.8]
         dets = decode_yolov8_output(out, info)
         self.assertEqual([d.class_id for d in dets], [1])
+
+
+class TestDetr(unittest.TestCase):
+    def test_preprocess_stretches_and_normalizes(self) -> None:
+        img = np.zeros((480, 640, 3), dtype=np.uint8)
+        img[:] = (0, 0, 255)  # BGR: чистий червоний
+        blob, info = preprocess_detr(img, 576, imagenet_norm=True)
+        self.assertEqual((blob.shape, blob.dtype), ((1, 3, 576, 576), np.float32))
+        np.testing.assert_allclose(
+            blob[0, :, 0, 0], [(1 - 0.485) / 0.229, -0.456 / 0.224, -0.406 / 0.225], atol=1e-5)
+        self.assertEqual((info.pad_left, info.pad_top), (0, 0))
+
+    def test_decode_maps_coco91_and_scales_boxes(self) -> None:
+        _, info = preprocess_detr(np.zeros((480, 640, 3), dtype=np.uint8), 576, imagenet_norm=True)
+        boxes = np.zeros((1, 300, 4), dtype=np.float32)
+        logits = np.full((1, 300, 91), -10.0, dtype=np.float32)
+        boxes[0, 7] = [0.5, 0.5, 0.5, 0.25]
+        logits[0, 7, 28] = 3.0    # COCO-91: 28 = umbrella -> 25 у coco80.names
+        logits[0, 9, 12] = 9.0    # невикористана категорія не має давати детекцію
+        names = (Path(__file__).resolve().parent.parent / "config/coco80.names").read_text(encoding="utf-8").split("\n")
+        for order in ((boxes, logits), (logits, boxes)):  # порядок виходів моделі не важливий
+            dets = decode_detr_output(*split_outputs(order), info, 0.25, names)
+            self.assertEqual([d.class_name for d in dets], ["umbrella"])
+            self.assertAlmostEqual(dets[0].score, 0.9526, places=3)
+            np.testing.assert_allclose([dets[0].x1, dets[0].y1, dets[0].x2, dets[0].y2], [160, 180, 480, 300], atol=0.01)
+
+    def test_coco91_has_80_classes_and_names_files_match(self) -> None:
+        self.assertEqual((len(COCO91_IDS), COCO91_IDS[0], COCO91_IDS[-1]), (80, 1, 90))
+        root = Path(__file__).resolve().parent.parent / "config"
+        for name, count in (("coco80.names", 80), ("coco80_uk.names", 80),
+                            ("objects365.names", 365), ("objects365_uk.names", 365),
+                            ("objects365_dfine.names", 365), ("objects365_dfine_uk.names", 365)):
+            self.assertEqual(len(load_class_names(root / name)), count, name)
+
+    def test_dfine_input_range_and_service_column(self) -> None:
+        blob, info = preprocess_detr(np.full((480, 640, 3), 255, dtype=np.uint8), 640, imagenet_norm=False)
+        np.testing.assert_allclose(blob, 1.0, atol=1e-6)
+        boxes = np.full((300, 4), 0.5, dtype=np.float32)
+        logits = np.full((300, 366), -10.0, dtype=np.float32)
+        logits[3, 0] = 9.0  # стовпець 0 — службовий "None"
+        logits[5, 1] = 3.0  # стовпець 1 — person, перший рядок файлу назв
+        dets = decode_detr_output(boxes, logits, info, 0.25, ["person"])
+        self.assertEqual([(d.class_id, d.class_name) for d in dets], [(0, "person")])
+
+    def test_split_outputs_rejects_single_yolo_output(self) -> None:
+        with self.assertRaises(ValueError):
+            split_outputs([np.zeros((1, 84, 8400), dtype=np.float32)])
 
 
 class TestCaptureHelpers(unittest.TestCase):
