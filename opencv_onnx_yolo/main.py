@@ -18,7 +18,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="YOLO / DETR ONNX інференс у реальному часі через OpenCV cv2.dnn (камера / відео / фото / RTSP)"
     )
-    parser.add_argument("--model", default="models/yolov8n.onnx", help="Шлях до .onnx моделі")
+    parser.add_argument("--model", default="models/yolo26m.onnx", help="Шлях до .onnx моделі")
     parser.add_argument(
         "--source",
         default="/dev/video0",
