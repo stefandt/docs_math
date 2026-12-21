@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Sequence, Tuple
 
 import cv2
@@ -75,29 +76,30 @@ def draw_hud(
 ) -> np.ndarray:
     """Додає компактну напівпрозору панель телеметрії у верхньому лівому куті."""
     h, w = frame_bgr.shape[:2]
+    # "(CUDAExecutionProvider, CPUExecutionProvider)" -> "(CUDA)": лишаємо основний провайдер ORT
+    short_label = re.sub(r"\((\w+?)ExecutionProvider[^)]*\)", r"(\1)", detector_label)
     lines = [
-        f"Capture: {capture_name} | {w}x{h} | Det: {num_det}",
-        f"DNN: {detector_label}",
-        f"Infer: {infer_ms:.1f} ms | FPS: {fps:.1f}",
+        f"FPS: {fps:.1f} | {infer_ms:.1f} ms | Det: {num_det}",
+        f"{capture_name} {w}x{h} | {short_label}",
     ]
 
     font = cv2.FONT_HERSHEY_SIMPLEX
-    font_scale = 0.5
+    font_scale = 0.38
     thick = 1
-    pad = 8
-    line_h = 20
+    pad = 5
+    line_h = 14
 
     max_w = max(cv2.getTextSize(line, font, font_scale, thick)[0][0] for line in lines)
     box_w = min(w - 10, max_w + pad * 2)
     box_h = line_h * len(lines) + pad
 
-    x0, y0 = 6, 6
+    x0, y0 = 4, 4
     x1, y1 = min(w, x0 + box_w), min(h, y0 + box_h)
     roi = frame_bgr[y0:y1, x0:x1]  # view: змінюємо лише маленьку ділянку, а не весь кадр
     dark = np.full_like(roi, (20, 20, 20))
     cv2.addWeighted(dark, 0.65, roi, 0.35, 0, dst=roi)
 
     for i, line in enumerate(lines):
-        y = 6 + pad // 2 + (i + 1) * line_h - 4
-        cv2.putText(frame_bgr, line, (6 + pad, y), font, font_scale, (0, 255, 130), thick, cv2.LINE_AA)
+        y = y0 + pad // 2 + (i + 1) * line_h - 3
+        cv2.putText(frame_bgr, line, (x0 + pad, y), font, font_scale, (0, 255, 130), thick, cv2.LINE_AA)
     return frame_bgr

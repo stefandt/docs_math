@@ -143,7 +143,7 @@ def load_opencv_onnx_net(model_path: str | Path, engine: str = "auto") -> Tuple[
 
 
 def _to_predictions_2d(raw_output: np.ndarray) -> np.ndarray:
-    """Приводить вихід YOLOv8/YOLO11 до форми (num_candidates, 4 + num_classes)."""
+    """Приводить вихід YOLOv8/YOLO11/YOLO26 до форми (num_candidates, 4 + num_classes)."""
     arr = np.asarray(raw_output, dtype=np.float32)
     if arr.ndim == 3:
         if arr.shape[0] != 1:
@@ -152,7 +152,15 @@ def _to_predictions_2d(raw_output: np.ndarray) -> np.ndarray:
     elif arr.ndim != 2:
         raise ValueError(f"Несподівана розмірність виходу YOLO: {arr.shape}")
 
-    # Стандартний вихід YOLOv8/YOLO11: (4 + C, N), напр. (84, 8400), де (4 + C) < N
+    # End-to-end вихід (N, 6): x1, y1, x2, y2, score, class_id. Без цієї перевірки class_id
+    # читався б як оцінка класу і декодер мовчки видавав би хибні детекції.
+    if arr.shape[1] == 6 and arr.shape[0] > 6:
+        raise ValueError(
+            f"Вихід {arr.shape} схожий на end-to-end модель без NMS (x1, y1, x2, y2, score, class_id), "
+            "а декодер очікує (4+C, N). Переекспортуйте модель через scripts/export_yolo.py."
+        )
+
+    # Стандартний вихід YOLOv8/YOLO11/YOLO26: (4 + C, N), напр. (84, 8400), де (4 + C) < N
     if arr.shape[0] < arr.shape[1]:
         arr = arr.T
     if arr.shape[1] < 5:
@@ -168,7 +176,11 @@ def decode_yolov8_output(
     class_names: Optional[Sequence[str]] = None,
     max_det: int = 300,
 ) -> List[Detection]:
-    """Декодує вихідний тензор YOLOv8/YOLO11 (1, 4+C, N) або (1, N, 4+C) + class-aware NMS."""
+    """Декодує вихідний тензор YOLOv8/YOLO11/YOLO26 (1, 4+C, N) або (1, N, 4+C) + class-aware NMS.
+
+    Форма (1, N, 6) відхиляється: її не відрізнити від end-to-end виходу. Модель на 2 класи
+    подавайте як (1, 6, N), саме так її експортує Ultralytics.
+    """
     preds = _to_predictions_2d(raw_output)
 
     boxes_cxcywh = preds[:, :4]

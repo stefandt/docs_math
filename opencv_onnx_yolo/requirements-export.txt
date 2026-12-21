@@ -1,6 +1,7 @@
 # Ізольоване середовище ЛИШЕ для scripts/export_yolo.py (тягне torch і opencv-python з PyPI —
 # тому ніколи не ставте це у середовище з вашою збіркою OpenCV).
 #   python3 -m venv ~/export-env && ~/export-env/bin/pip install -r requirements-export.txt
-ultralytics>=8.3.0
+# 8.4.248 — перевірена версія: nms=None дає для YOLO26 сирий вихід (1, 4+C, N)
+ultralytics>=8.4.248
 onnx>=1.16.0
 onnxslim>=0.1.31

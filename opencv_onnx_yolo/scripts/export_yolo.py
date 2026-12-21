@@ -1,4 +1,4 @@
-"""Експорт YOLOv8 / YOLO11 (Ultralytics) у статичний ONNX для cv2.dnn та квантизації.
+"""Експорт YOLOv8 / YOLO11 / YOLO26 (Ultralytics) у статичний ONNX для cv2.dnn та квантизації.
 
 Запускати у середовищі export-env (ultralytics, onnx, onnxslim). Усі тимчасові файли
 (завантажені .pt, проміжний .onnx) лежать у тимчасовій папці і прибираються: у корені
@@ -18,11 +18,11 @@ from pathlib import Path
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Експорт YOLOv8/YOLO11 у статичний ONNX (1x3xHxW)")
+    parser = argparse.ArgumentParser(description="Експорт YOLOv8/YOLO11/YOLO26 у статичний ONNX (1x3xHxW)")
     parser.add_argument(
         "--model",
         default="yolov8n.pt",
-        help="Назва офіційної ваги (yolov8n.pt, yolo11n.pt, yolov8s.pt ...) або шлях до власного .pt",
+        help="Назва офіційної ваги (yolov8n.pt, yolo11n.pt, yolo26m.pt ...) або шлях до власного .pt",
     )
     parser.add_argument("--imgsz", type=int, default=640, help="Квадратний розмір входу, кратний 32 (320/416/640)")
     parser.add_argument("--opset", type=int, default=17, help="ONNX opset (17 перевірено з OpenCV 5.1 і ORT)")
@@ -62,9 +62,11 @@ def main() -> None:
             print(f"[INFO] Завантаження {weights} ...")
             model = YOLO(weights)
             print(f"[INFO] Експорт: imgsz={args.imgsz}, opset={args.opset}, simplify={not args.no_simplify}")
+            # nms=None: сирий вихід (1, 4+C, N). Для YOLO26 nms=False дав би end-to-end (1, N, 6),
+            # який src/detector.py не підтримує.
             exported = Path(
                 str(model.export(format="onnx", imgsz=args.imgsz, opset=args.opset,
-                                 simplify=not args.no_simplify, dynamic=False, half=False))
+                                 simplify=not args.no_simplify, dynamic=False, half=False, nms=None))
             ).resolve()
             shutil.move(str(exported), str(out_path))
             if args.keep_weights and local_weights is None:
@@ -93,7 +95,7 @@ def main() -> None:
     if not ok_layout:
         print(
             f"[WARN] Очікувався вихід (1, 4+{nc}, N), а отримано {out_shape}. Декодер у src/detector.py "
-            "підтримує лише YOLOv8/YOLO11 без вбудованого NMS (наприклад, не end-to-end YOLO26/YOLOv10)."
+            "підтримує лише сирий вихід YOLOv8/YOLO11/YOLO26, а не end-to-end (1, N, 6), як у YOLOv10."
         )
 
     meta = {

@@ -88,6 +88,20 @@ class TestDecodeAndDraw(unittest.TestCase):
         draw_hud(drawn, "V4L2", "ENGINE_ORT", 18.5, 30.0, len(dets))
         self.assertEqual(drawn.shape, img.shape)
 
+    def test_decode_rejects_end2end_output(self) -> None:
+        _, info = preprocess_image(np.zeros((480, 640, 3), dtype=np.uint8), 640)
+        out = np.zeros((1, 300, 6), dtype=np.float32)
+        out[0, 0] = [10, 20, 110, 220, 0.9, 25]
+        with self.assertRaisesRegex(ValueError, "end-to-end"):
+            decode_yolov8_output(out, info)
+
+    def test_decode_accepts_two_class_model(self) -> None:
+        _, info = preprocess_image(np.zeros((480, 640, 3), dtype=np.uint8), 640)
+        out = np.zeros((1, 6, 8400), dtype=np.float32)
+        out[0, :, 5] = [320, 320, 100, 200, 0.1, 0.8]
+        dets = decode_yolov8_output(out, info)
+        self.assertEqual([d.class_id for d in dets], [1])
+
 
 class TestCaptureHelpers(unittest.TestCase):
     def test_resolve_v4l2_index(self) -> None:

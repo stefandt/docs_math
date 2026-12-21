@@ -1,6 +1,6 @@
 # YOLO + OpenCV 5.1 (ONNX) для WSL2 ARM64: експорт, INT8-квантизація, запуск
 
-Проєкт експортує **YOLOv8n** (або YOLO11n) у ONNX, квантизує в **INT8** і запускає через `cv2.dnn` власної збірки **OpenCV 5.1**. Рушій `ENGINE_ORT` (вбудований ONNX Runtime) вмикається явно прапорцем `--dnn-engine ort`. Захоплення камери: `v4l2`, `ffmpeg`, `gstreamer`.
+Проєкт експортує **YOLOv8n** (або YOLO11n, YOLO26) у ONNX, квантизує в **INT8** і запускає через `cv2.dnn` власної збірки **OpenCV 5.1**. Рушій `ENGINE_ORT` (вбудований ONNX Runtime) вмикається явно прапорцем `--dnn-engine ort`. Захоплення камери: `v4l2`, `ffmpeg`, `gstreamer`.
 
 ***
 
@@ -237,7 +237,7 @@ $$f_1 \approx \min\!\left(f,\ \frac{1}{T_c + T_p}\right), \qquad f_2 \approx \mi
 * **Баланс швидкості й точності на ARM64 CPU:** ~3,2 млн параметрів (~12 МБ у FP32 ONNX і ~3,5 МБ після INT8-квантизації).
 * **Точний збіг із камерою `640×480`:** `letterbox` до `640×640` додає лише по `80 px` зверху й знизу без розмиття й інтерполяції.
 * **Проста сумісність з OpenCV DNN та INT8:** один вихідний тензор `(1, 84, 8400)` без NMS усередині графа; NMS виконується на стороні Python/OpenCV (`cv2.dnn.NMSBoxes`, class-aware).
-* За потреби експортується `yolo11n.pt` або `yolov8s.pt` тим самим скриптом (`--model yolo11n.pt`). **Перевірено:** YOLOv8n і YOLO11n (експорт, квантизація, запуск). Моделі з вбудованим NMS (end-to-end, напр. YOLOv10/YOLO26) цей декодер не підтримує: `export_yolo.py` попередить, якщо форма виходу не `(1, 4+C, N)`.
+* За потреби експортується `yolo11n.pt` або `yolov8s.pt` тим самим скриптом (`--model yolo11n.pt`). **Перевірено:** YOLOv8n, YOLO11n і YOLO26n/YOLO26m (експорт, квантизація, запуск). YOLO26 (`--model yolo26m.pt`) експортується із сирим виходом `(1, 84, 8400)` і зовнішнім NMS; потрібен `ultralytics>=8.4.248`. End-to-end вихід `(1, N, 6)` (YOLOv10 або YOLO26 з `nms=False`) не підтримується: `export_yolo.py` попередить, а декодер зупиниться з помилкою.
 * **Ліцензія.** Код і ваги Ultralytics поширюються за **AGPL-3.0**. Для комерційного або закритого застосування умови треба переглянути. Альтернативи з дозвільною ліцензією (наприклад YOLOX, Apache-2.0) мають інший формат виходу й потребують власного декодера.
 
 ## Структура проєкту
@@ -245,7 +245,12 @@ $$f_1 \approx \min\!\left(f,\ \frac{1}{T_c + T_p}\right), \qquad f_2 \approx \mi
 ```text
 yolo_opencv_onnx/
 ├── main.py                      # Запуск детекції (камера / файл / фото / RTSP)
-├── config/coco80.names          # 80 класів COCO
+├── run.txt                      # Готові команди запуску
+├── config/
+│   ├── coco80.names             # 80 класів COCO
+│   ├── objects365.names         # 365 класів Objects365 (англійською)
+│   ├── objects365_uk.names      # Ті самі 365 класів українською
+│   └── open-images.names        # 601 клас Google Open Images V7
 ├── docs/REVIEW.md               # Review вихідного прикладу: знахідки, перевірки, що змінено
 ├── models/                      # *.onnx та *.meta.json (створюються скриптами)
 ├── data/
@@ -255,7 +260,7 @@ yolo_opencv_onnx/
 ├── src/
 │   ├── capture.py               # V4L2 MJPG, FFmpeg subprocess, GStreamer, файли/RTSP, ThreadedCapture
 │   ├── preprocess.py            # letterbox + blobFromImage (спільний для калібрування й інференсу)
-│   ├── detector.py              # cv2.dnn (auto/opencv/ort) + прямий onnxruntime; декодер YOLOv8/11
+│   ├── detector.py              # cv2.dnn (auto/opencv/ort) + прямий onnxruntime; декодер YOLOv8/11/26
 │   ├── metrics.py               # recall/precision/IoU між наборами детекцій
 │   └── draw.py                  # Малювання боксів, міток і HUD
 ├── scripts/
@@ -287,7 +292,7 @@ yolo_opencv_onnx/
 sudo apt install -y python3-venv python3-numpy
 python3 -m venv --system-site-packages ~/onnx-env   # прапорець потрібен, щоб бачити наш cv2
 source ~/onnx-env/bin/activate
-pip install -r requirements-runtime.txt             # це onnx + onnxruntime
+pip install -r requirements-runtime.txt             # це onnx + onnxruntime + sympy
 ```
 
 **0.2. Обов'язкова перевірка** (після встановлення):
@@ -511,7 +516,90 @@ python main.py --model models/yolov8n_int8.onnx --source video.mp4 --headless --
 python main.py --model models/yolov8n.onnx --source rtsp://USER:PASS@IP:554/stream
 ```
 
-Корисні прапорці: `--threads N` (CPU-потоки), `--pixel-format mjpg|yuyv|none`, `--conf`, `--iou`, `--max-frames`, `--warmup`. Тестове фото: `curl -L -o data/samples/bus.jpg https://github.com/ultralytics/assets/releases/download/v0.0.0/bus.jpg`.
+Тестове фото: `curl -L -o data/samples/bus.jpg https://github.com/ultralytics/assets/releases/download/v0.0.0/bus.jpg`.
+
+#### Аргументи `main.py`
+
+Усі аргументи необов'язкові. Актуальний список: `python main.py --help`.
+
+| Аргумент | За замовчуванням | Значення | Опис |
+| :------- | :--------------- | :------- | :--- |
+| **Модель і детекція** | | | |
+| `--model` | `models/yolov8n.onnx` | шлях | Модель `.onnx` |
+| `--classes` | `config/coco80.names` | шлях | Файл назв класів; **має відповідати моделі**, інакше підписи хибні |
+| `--conf` | `0.25` | `0…1` | Поріг впевненості: слабші детекції відкидаються |
+| `--iou` | `0.45` | `0…1` | Поріг перекриття для NMS; менше значення прибирає більше рамок-дублікатів |
+| `--imgsz` | з моделі | ціле | Розмір входу; зазвичай не потрібен, при розбіжності з моделлю — помилка |
+| **Джерело кадрів** | | | |
+| `--source` | `/dev/video0` | камера, відео, фото, RTSP | Звідки брати кадри |
+| `--engine` | `v4l2` | `v4l2`, `ffmpeg`, `gstreamer` | Рушій захоплення для `/dev/video*` |
+| `--width`, `--height` | `640`, `480` | пікселі | Розмір кадру камери |
+| `--fps` | `30` | ціле | Бажана частота камери |
+| `--pixel-format` | `mjpg` | `mjpg`, `yuyv`/`raw`, `none` | Формат камери; у WSL2 + `usbipd` потрібен `mjpg` |
+| `--flip` | `none` | `none`, `h`, `v`, `both` | Віддзеркалення до інференсу: `h` — по горизонталі, `v` — по вертикалі, `both` — поворот на 180° |
+| `--threaded` | вимкнено | прапорець | Фонове читання останнього кадру, прибирає лаг при повільному інференсі |
+| **Обчислення** | | | |
+| `--runtime` | `opencv` | `opencv`, `onnxruntime` | `cv2.dnn` або прямий пакет `onnxruntime` |
+| `--dnn-engine` | `auto` | `auto`, `opencv`, `ort` | Рушій `cv2.dnn` (крок 1); ігнорується для `--runtime onnxruntime` |
+| `--device` | `cpu` | `cpu`, `cuda` | Лише для `--runtime onnxruntime`; `cuda` потребує `onnxruntime-gpu` |
+| `--threads` | `0` | ціле | CPU-потоки, `0` — за замовчуванням рушія |
+| `--warmup` | `2` | ціле | Прогрівальні інференси, у статистику не входять |
+| **Вивід** | | | |
+| `--headless` | вимкнено | прапорець | Без вікна, результати друкуються в термінал |
+| `--max-frames` | `0` | ціле | Зупинитися після N кадрів, `0` — без ліміту |
+| `--save` | — | шлях | Зберегти **останній** оброблений кадр |
+| `--record` | — | шлях | Записати відео з рамками |
+
+Вихід: `q` у вікні або `Ctrl+C` у терміналі.
+
+#### Приклади: YOLO26 і GPU
+
+Файли моделей у git не зберігаються, спершу експортуйте їх (крок 2):
+
+```bash
+~/export-env/bin/python scripts/export_yolo.py --model yolo26m.pt
+~/export-env/bin/python scripts/export_yolo.py --model yolo26m-objv1-150.pt
+```
+
+| Модель | Набір даних | Класів | Файл назв |
+| :----- | :---------- | :----: | :-------- |
+| `yolo26m.onnx` | COCO | 80 | `config/coco80.names` |
+| `yolo26m-objv1-150.onnx` | Objects365 | 365 | `config/objects365.names` або `config/objects365_uk.names` (українською) |
+| `yolov8s-oiv7.onnx` | Google Open Images V7 | 601 | `config/open-images.names` |
+
+```bash
+# YOLO26m, 80 класів COCO, CPU
+~/onnx-env/bin/python main.py --model models/yolo26m.onnx --runtime onnxruntime --threaded --flip h --conf 0.15
+
+# YOLO26m, 80 класів COCO, GPU NVIDIA
+~/onnx-env/bin/python main.py --model models/yolo26m.onnx --runtime onnxruntime --device cuda --threaded --flip h --conf 0.15
+
+# YOLO26m, 365 класів Objects365, GPU, англійські підписи
+~/onnx-env/bin/python main.py --model models/yolo26m-objv1-150.onnx --classes config/objects365.names --runtime onnxruntime --device cuda --threaded --flip h --conf 0.15
+
+# YOLO26m, 365 класів Objects365, GPU, українські підписи
+~/onnx-env/bin/python main.py --model models/yolo26m-objv1-150.onnx --classes config/objects365_uk.names --runtime onnxruntime --device cuda --threaded --flip h --conf 0.15
+
+# YOLOv8s, 601 клас Google Open Images, GPU
+~/onnx-env/bin/python main.py --model models/yolov8s-oiv7.onnx --classes config/open-images.names --runtime onnxruntime --device cuda --threaded --flip h
+
+# Одне фото з українськими підписами, без вікна
+~/onnx-env/bin/python main.py --model models/yolo26m-objv1-150.onnx --classes config/objects365_uk.names --runtime onnxruntime --device cuda --source data/samples/bus.jpg --headless --save output_test.jpg
+```
+
+**Камера дає 20 FPS замість 30.** При ввімкненому `exposure_dynamic_framerate` камера може сама знижувати частоту заради довшої витримки. Вимкнення повернуло 30 FPS (виміряно: `20,0 → 30,0 FPS`), але кадр став темнішим. Після перепідключення камери налаштування може скинутися:
+
+```bash
+v4l2-ctl -d /dev/video0 --set-ctrl=exposure_dynamic_framerate=0
+```
+
+**Наскрізна швидкість** (`Ryzen 7 3800X` + `RTX 3060`, жива камера `640×480`, FP32, `onnxruntime`, по одному запуску):
+
+| Модель | Пристрій | Інференс, мс | FPS |
+| :----- | :------- | :----------: | :-: |
+| `yolo26m` | CPU | `136,4` | `6,4` |
+| `yolo26m` | RTX 3060 | `17,6` | `28,5` |
+| `yolo26m-objv1-150` | RTX 3060 | `20,3` | `26,8` |
 
 ### Крок 7. Юніт-тести
 
@@ -1339,7 +1427,7 @@ $$q = \mathrm{clip}\big(\mathrm{round}(x / s) + z,\; q_{\min},\; q_{\max}\big), 
 * OpenCV DNN Engine Selection: https://docs.opencv.org/5.0/main_modules/dnn_engine_selection.html
 * OpenCV FFmpeg detection (`detect_ffmpeg.cmake`): https://github.com/opencv/opencv/blob/4.x/modules/videoio/cmake/detect_ffmpeg.cmake
 * FFmpeg devices documentation: https://www.ffmpeg.org/ffmpeg-devices
-* Ultralytics (YOLOv8/YOLO11, AGPL-3.0): https://github.com/ultralytics/ultralytics
+* Ultralytics (YOLOv8/YOLO11/YOLO26, AGPL-3.0): https://github.com/ultralytics/ultralytics
 * ONNX Runtime quantization: https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html
 * Arm Cortex-A76 Software Optimization Guide: https://documentation-service.arm.com/static/5ed4bd67ca06a95ce53f917d
 * NVIDIA Jetson Orin: https://www.nvidia.com/en-eu/autonomous-machines/embedded-systems/jetson-orin/

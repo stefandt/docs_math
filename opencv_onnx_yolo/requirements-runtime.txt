@@ -6,5 +6,6 @@
 # Сам запуск main.py з --runtime opencv цих пакетів не потребує.
 onnx>=1.16.0
 onnxruntime>=1.20.0
+sympy>=1.12  # потрібен onnxruntime.quantization (scripts/quantize_onnx.py)
 # Для GPU NVIDIA (--device cuda) замість onnxruntime, див. README «GPU NVIDIA»:
 # onnxruntime-gpu[cuda,cudnn]==1.26.0
