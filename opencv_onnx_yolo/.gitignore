@@ -2,12 +2,10 @@ __pycache__/
 *.py[cod]
 .venv*/
 export-env/
-models/*.pt
-models/*.onnx
-models/*.meta.json
-models/weights/
-data/calib/*
-data/eval/*
+models/*
+!models/.gitkeep
+data/calib*/*
+data/eval*/*
 !data/calib/.gitkeep
 !data/eval/.gitkeep
 data/samples/*
