@@ -7,7 +7,7 @@
 DFL (Reshape -> Transpose -> Softmax -> Conv 1x1 з одним вихідним каналом), декодування боксів
 (Slice/Sub/Add/Div/Mul/Concat) і Sigmoid для класів. Ці вузли дрібні, але чутливі до
 округлення, тому за замовчуванням лишаються у FP32 (--protect tail). Без цього Sigmoid класів
-у перевірці на реальній YOLOv8n давав нульові оцінки всіх класів (див. docs/REVIEW.md).
+у перевірці на реальній YOLOv8n давав нульові оцінки всіх класів.
 """
 from __future__ import annotations
 
