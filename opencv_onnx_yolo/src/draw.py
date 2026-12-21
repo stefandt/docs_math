@@ -20,7 +20,7 @@ def color_for_class(class_id: int) -> Tuple[int, int, int]:
 def draw_detections(
     frame_bgr: np.ndarray,
     detections: Sequence[Detection],
-    line_thickness: int = 2,
+    line_thickness: int = 1,
 ) -> np.ndarray:
     """Малює bounding box-и, назви класів та confidence на кадрі."""
     canvas = frame_bgr
@@ -37,18 +37,18 @@ def draw_detections(
 
         label = f"{det.class_name} {det.score:.2f}"
         font = cv2.FONT_HERSHEY_SIMPLEX
-        font_scale = 0.55
+        font_scale = 0.4
         font_thick = 1
         (tw, th), baseline = cv2.getTextSize(label, font, font_scale, font_thick)
 
-        y_text_top = y1 - th - baseline - 6
+        y_text_top = y1 - th - baseline - 2
         if y_text_top < 0:
             y_text_top = y1
-            y_text_bot = min(h - 1, y1 + th + baseline + 6)
+            y_text_bot = min(h - 1, y1 + th + baseline + 2)
         else:
             y_text_bot = y1
 
-        x_text_right = min(w - 1, x1 + tw + 8)
+        x_text_right = min(w - 1, x1 + tw + 4)
         cv2.rectangle(canvas, (x1, y_text_top), (x_text_right, y_text_bot), color, -1)
 
         luminance = 0.114 * color[0] + 0.587 * color[1] + 0.299 * color[2]
@@ -56,7 +56,7 @@ def draw_detections(
         cv2.putText(
             canvas,
             label,
-            (x1 + 4, y_text_bot - baseline - 3),
+            (x1 + 2, y_text_bot - baseline - 1),
             font,
             font_scale,
             text_color,
