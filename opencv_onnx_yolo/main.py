@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 
 from src.capture import create_capture
-from src.detector import create_detector, load_class_names
+from src.detectors import create_detector, load_class_names
 from src.draw import draw_detections, draw_hud
 from src.recorder import DeferredVideoWriter
 

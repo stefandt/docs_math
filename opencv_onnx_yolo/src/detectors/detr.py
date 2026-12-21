@@ -1,19 +1,17 @@
-"""Родина DETR (RF-DETR, D-FINE; Apache-2.0): препроцесинг, декодер і детектори для cv2.dnn та onnxruntime.
+"""Сімейство DETR (RF-DETR, D-FINE): розтягування до квадрата, два виходи (бокси й логіти класів), без NMS.
 
-Відмінності від YOLO: кадр розтягується до квадрата без полів, модель має два виходи (бокси й
-логіти класів), NMS не потрібен. RF-DETR додатково нормалізує вхід за ImageNet, D-FINE — ні.
+RF-DETR додатково нормалізує вхід за ImageNet, D-FINE — ні.
 Модель розпізнається за полем "arch" у .meta.json (його пише scripts/fetch_detr.py).
 """
 from __future__ import annotations
 
-import time
 from typing import List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
 
-from .detector import Detection, YoloOpenCVDetector, YoloOrtDirectDetector
-from .preprocess import LetterboxInfo, normalize_imgsz, scale_boxes
+from .base import BaseDetector, Detection
+from ..preprocess import LetterboxInfo, normalize_imgsz, scale_boxes
 
 # arch -> чи нормалізувати вхід за ImageNet
 IMAGENET_NORM = {"rfdetr": True, "dfine": False}
@@ -92,39 +90,16 @@ def decode_detr_output(
     return detections
 
 
-class _DetrMixin:
-    """Спільний infer(); --iou тут не діє, бо NMS немає."""
+class DetrDetector(BaseDetector):
+    """--iou тут не діє, бо NMS немає."""
 
-    def forward_outputs(self, blob: np.ndarray) -> Sequence[np.ndarray]:
-        raise NotImplementedError
+    def preprocess(self, image_bgr: np.ndarray) -> Tuple[np.ndarray, LetterboxInfo]:
+        return preprocess_detr(image_bgr, self.imgsz, IMAGENET_NORM[self.meta["arch"]])
 
-    def infer(self, image_bgr: np.ndarray) -> Tuple[List[Detection], float]:
-        blob, info = preprocess_detr(image_bgr, self.imgsz, IMAGENET_NORM[self.meta["arch"]])
-        t0 = time.perf_counter()
-        outputs = self.forward_outputs(blob)
-        infer_ms = (time.perf_counter() - t0) * 1000.0
+    def num_classes(self, outputs: Sequence[np.ndarray]) -> int:
+        columns = split_outputs(outputs)[1].shape[1]
+        return len(CLASS_COLUMNS.get(columns, range(columns)))
+
+    def decode(self, outputs: Sequence[np.ndarray], info: LetterboxInfo) -> List[Detection]:
         boxes, logits = split_outputs(outputs)
-        if not self._warned_classes and self.class_names:
-            self._warned_classes = True
-            n_cls = len(CLASS_COLUMNS.get(logits.shape[1], range(logits.shape[1])))
-            if n_cls != len(self.class_names):
-                print(
-                    f"[WARN] Модель має {n_cls} класів, а у файлі назв {len(self.class_names)}: "
-                    "підписи класів можуть бути хибними."
-                )
-        return decode_detr_output(boxes, logits, info, self.conf_thres, self.class_names), infer_ms
-
-
-class DetrOpenCVDetector(_DetrMixin, YoloOpenCVDetector):
-    """DETR через cv2.dnn."""
-
-    def forward_outputs(self, blob: np.ndarray) -> Sequence[np.ndarray]:
-        self.net.setInput(blob)
-        return self.net.forward(self.net.getUnconnectedOutLayersNames())
-
-
-class DetrOrtDetector(_DetrMixin, YoloOrtDirectDetector):
-    """DETR через пакет onnxruntime (cpu або cuda)."""
-
-    def forward_outputs(self, blob: np.ndarray) -> Sequence[np.ndarray]:
-        return self.session.run(None, {self.input_name: blob})
+        return decode_detr_output(boxes, logits, info, self.conf_thres, self.class_names)

@@ -12,7 +12,7 @@ from typing import List, Sequence
 
 import numpy as np
 
-from .detector import Detection
+from .detectors import Detection
 
 
 def iou_xyxy(a: Detection, b: Detection) -> float:

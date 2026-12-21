@@ -289,8 +289,12 @@ yolo_opencv_onnx/
 ├── src/
 │   ├── capture.py               # V4L2 MJPG, FFmpeg subprocess, GStreamer, файли/RTSP, ThreadedCapture
 │   ├── preprocess.py            # letterbox + blobFromImage (спільний для калібрування й інференсу)
-│   ├── detector.py              # cv2.dnn (auto/opencv/ort) + прямий onnxruntime; декодер YOLOv8/11/26
-│   ├── detr.py                  # RF-DETR і D-FINE: препроцесинг, декодер, детектори
+│   ├── detectors/
+│   │   ├── __init__.py          # create_detector(): поєднує сімейство моделі з рушієм
+│   │   ├── base.py              # Спільне: Detection, BaseDetector, назви класів, .meta.json
+│   │   ├── yolo.py              # Сімейство YOLO: YOLOv8, YOLO11, YOLO26 (з NMS)
+│   │   ├── detr.py              # Сімейство DETR: RF-DETR, D-FINE (без NMS)
+│   │   └── runtime.py           # Рушії: cv2.dnn (auto/opencv/ort) і onnxruntime (cpu/cuda)
 │   ├── metrics.py               # recall/precision/IoU між наборами детекцій
 │   └── draw.py                  # Малювання боксів, міток і HUD
 ├── scripts/
@@ -787,7 +791,7 @@ $$P = N \cdot \nu \cdot F, \qquad t_{\min} = \frac{C}{P}, \qquad \eta = \frac{C 
 **Виміряно / видно з коду:** увесь інференс у цьому проєкті йде на CPU.
 
 * `ENGINE_OPENCV` у OpenCV 5.1 ігнорує цілі обчислення (`Targets are not supported by the new graph engine for now` у логу), тому CUDA- чи OpenCL-цілі через нього недоступні.
-* У `scripts/benchmark.py` і `main.py` режим `--runtime onnxruntime` створює сесію з `providers=["CPUExecutionProvider"]` (`src/detector.py`); pip-пакет `onnxruntime` — це CPU-збірка.
+* У `scripts/benchmark.py` і `main.py` режим `--runtime onnxruntime` створює сесію з `providers=["CPUExecutionProvider"]` (`src/detectors/runtime.py`); pip-пакет `onnxruntime` — це CPU-збірка.
 * Вбудований у OpenCV ORT на `NB1042` працює на `CPUExecutionProvider` (так записано в описі стенду, п. 8.1). За кодом OpenCV 5.1.0 (`finalizeOrt()`) `ENGINE_ORT` підключає CUDA EP, якщо ціль мережі — CUDA, а вбудований ORT зібрано з CUDA; інакше пише попередження і лишається на CPU. Для машини з `RTX 3060` це ще один можливий шлях, не перевірений.
 
 **`RTX 3060` (машина з `Ryzen 7 3800X`).** WSL2 віддає GPU гостю через GPU-паравіртуалізацію: пристрій `/dev/dxg` та драйвер Windows. Для CUDA встановлюється лише драйвер NVIDIA у Windows, а Linux-драйвер усередині WSL ставити не можна, і доступні `libcuda.so`, cuDNN, cuBLAS, TensorRT ([Microsoft DirectX blog](https://devblogs.microsoft.com/directx/directx-heart-linux/), [CUDA on WSL User Guide](https://docs.nvidia.com/cuda/wsl-user-guide/index.html)). Тобто карта в WSL доступна, але проєкт її не використовує. Щоб вона запрацювала, треба окреме середовище з `onnxruntime-gpu` (з бібліотеками CUDA і cuDNN) і сесія з `CUDAExecutionProvider` перед `CPUExecutionProvider`. У проєкті цього поки немає, і INT8 QDQ-модель на GPU не перевірялася.
@@ -971,7 +975,7 @@ $$\eta_T = \frac{C / t_T}{P_T}$$
 | `yolov8n` `INT8` | `62,1` (`60,4` / `79,2`) | `69,8` (`68,3` / `85,9`) |
 
 * **Висновок:** `--threads` (тобто `cv2.setNumThreads`) пулом потоків вбудованого ORT **не керує**. `FP32` однаковий при 4 і 6 потоках і відповідає `onnxruntime` напряму з 5–6 потоками (`315–328 мс`, п. 3.2), а не з 4 (`108,7 мс`). Отже, вбудований ORT бере всі 6 vCPU.
-* **Причина у вихідному коді OpenCV 5.1.0.** Сесію вбудованого ORT створює `Net::Impl::finalizeOrt()` у `modules/dnn/src/net_impl_backend.cpp`: там `Ort::SessionOptions opts;` лишається з параметрами за замовчуванням (додається лише CUDA EP для цілі CUDA і профайлер), `SetIntraOpNumThreads` не викликається, і `cv::getNumThreads()` не читається. Наш код викликає `cv2.setNumThreads()` до завантаження мережі (`src/detector.py`), тож справа не в порядку викликів.
+* **Причина у вихідному коді OpenCV 5.1.0.** Сесію вбудованого ORT створює `Net::Impl::finalizeOrt()` у `modules/dnn/src/net_impl_backend.cpp`: там `Ort::SessionOptions opts;` лишається з параметрами за замовчуванням (додається лише CUDA EP для цілі CUDA і профайлер), `SetIntraOpNumThreads` не викликається, і `cv::getNumThreads()` не читається. Наш код викликає `cv2.setNumThreads()` до завантаження мережі (`src/detectors/runtime.py`), тож справа не в порядку викликів.
 * Різниця в `INT8` (`62,1` проти `69,8 мс`) не доводить впливу `--threads`: той самий режим раніше дав `57,4 мс` (п. 3.5), тобто розкид між прогонами такого ж порядку.
 * Якість `INT8` у цьому прогоні: `recall` `0,956`, `precision` `0,935` (8 кадрів).
 
@@ -1462,11 +1466,11 @@ done 2>&1 | tee out/bench_t4.txt
 
 ### `forward`
 
-`forward` — один прямий прохід мережі: вхідний тензор → вихідний тензор, без навчання. У проєкті це `net.forward()` у `cv2.dnn` або `session.run()` в ONNX Runtime, тобто `forward_raw()` у `src/detector.py`.
+`forward` — один прямий прохід мережі: вхідний тензор → вихідний тензор, без навчання. У проєкті це `net.forward()` у `cv2.dnn` або `session.run()` в ONNX Runtime, тобто `forward()` у `src/detectors/runtime.py`.
 
 * **Входить у час `forward`:** лише робота моделі від підготовленого тензора (`1×3×640×640`, `float32`, значення `0…1`) до «сирого» виходу (`1×84×8400` для 80 класів).
 * **Не входить:** letterbox і `blobFromImage` до проходу, а також декодування й NMS після нього.
-* **`infer` у `main.py`** вимірює той самий інтервал (у `infer()` таймер стоїть навколо `forward_raw()`), тому `infer mean` у `[Summary]` дорівнює `forward`.
+* **`infer` у `main.py`** вимірює той самий інтервал (у `infer()` таймер стоїть навколо `forward()`), тому `infer mean` у `[Summary]` дорівнює `forward`.
 * **Наскрізний `FPS`** додатково враховує читання кадра, препроцесинг, декодування й малювання, тому він нижчий (на `Ryzen`: `infer` `34,4 мс`, наскрізно `19,9 FPS`).
 
 ### Фузія QDQ

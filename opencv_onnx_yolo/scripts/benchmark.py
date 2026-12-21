@@ -20,7 +20,8 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from src.detector import create_detector, decode_yolov8_output, load_class_names, read_model_meta  # noqa: E402
+from src.detectors import create_detector, load_class_names, read_model_meta  # noqa: E402
+from src.detectors.yolo import decode_yolov8_output  # noqa: E402
 from src.metrics import AgreementStats, split_raw_diff  # noqa: E402
 from src.preprocess import preprocess_image  # noqa: E402
 

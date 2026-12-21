@@ -22,7 +22,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from src.detector import read_model_meta, resolve_imgsz  # noqa: E402
+from src.detectors import read_model_meta, resolve_imgsz  # noqa: E402
 from src.preprocess import preprocess_image  # noqa: E402
 
 CALIB_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}

@@ -9,12 +9,13 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.capture import CaptureEngine, ThreadedCapture, resolve_v4l2_index
-from src.detector import decode_yolov8_output, load_class_names, resolve_engine, resolve_imgsz
+from src.detectors import Detection, load_class_names, resolve_imgsz
+from src.detectors.detr import COCO91_IDS, decode_detr_output, preprocess_detr, split_outputs
+from src.detectors.yolo import decode_yolov8_output
 from src.metrics import AgreementStats, iou_xyxy
-from src.detector import Detection
 from src.draw import draw_detections, draw_hud
 from src.preprocess import letterbox, preprocess_image, scale_boxes
-from src.detr import COCO91_IDS, decode_detr_output, preprocess_detr, split_outputs
+from src.detectors.runtime import resolve_engine
 from scripts.quantize_onnx import find_head_nodes_to_exclude
 
 try:
@@ -245,7 +246,7 @@ class TestQuantizeHeadProtection(unittest.TestCase):
 
 class TestEngineResolution(unittest.TestCase):
     def test_ort_refused_when_opencv_built_without_ort(self) -> None:
-        with mock.patch("src.detector.opencv_has_onnxruntime", return_value=False):
+        with mock.patch("src.detectors.runtime.opencv_has_onnxruntime", return_value=False):
             if hasattr(__import__("cv2").dnn, "ENGINE_ORT"):
                 with self.assertRaises(RuntimeError):
                     resolve_engine("ort")

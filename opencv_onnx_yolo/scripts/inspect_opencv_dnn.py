@@ -22,7 +22,7 @@ def main() -> None:
             print(f"  {k} = {getattr(cv2.dnn, k)!r}")
 
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from src.detector import opencv_has_onnxruntime, resolve_engine
+    from src.detectors.runtime import opencv_has_onnxruntime, resolve_engine
 
     print("\n=== Що реально буде використано ===")
     print("  OpenCV зібрано з ONNX Runtime:", opencv_has_onnxruntime())

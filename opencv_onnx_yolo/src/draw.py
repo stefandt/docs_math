@@ -6,7 +6,7 @@ from typing import Sequence, Tuple
 import cv2
 import numpy as np
 
-from .detector import Detection
+from .detectors import Detection
 
 
 def color_for_class(class_id: int) -> Tuple[int, int, int]:

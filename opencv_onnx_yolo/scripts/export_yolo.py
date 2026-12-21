@@ -63,7 +63,7 @@ def main() -> None:
             model = YOLO(weights)
             print(f"[INFO] Експорт: imgsz={args.imgsz}, opset={args.opset}, simplify={not args.no_simplify}")
             # nms=None: сирий вихід (1, 4+C, N). Для YOLO26 nms=False дав би end-to-end (1, N, 6),
-            # який src/detector.py не підтримує.
+            # який src/detectors/yolo.py не підтримує.
             exported = Path(
                 str(model.export(format="onnx", imgsz=args.imgsz, opset=args.opset,
                                  simplify=not args.no_simplify, dynamic=False, half=False, nms=None))
@@ -94,7 +94,7 @@ def main() -> None:
     ok_layout = len(out_shape) == 3 and out_shape[1] == 4 + nc
     if not ok_layout:
         print(
-            f"[WARN] Очікувався вихід (1, 4+{nc}, N), а отримано {out_shape}. Декодер у src/detector.py "
+            f"[WARN] Очікувався вихід (1, 4+{nc}, N), а отримано {out_shape}. Декодер у src/detectors/yolo.py "
             "підтримує лише сирий вихід YOLOv8/YOLO11/YOLO26, а не end-to-end (1, N, 6), як у YOLOv10."
         )
 
