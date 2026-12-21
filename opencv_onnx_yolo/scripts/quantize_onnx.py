@@ -173,6 +173,8 @@ def main() -> None:
     import onnx
 
     meta = read_model_meta(in_path)
+    if meta.get("arch"):
+        raise SystemExit(f"[ERROR] {in_path}: квантизація підтримує лише YOLO (інший препроцесинг і голова).")
     manual = [n.strip() for n in args.exclude_nodes.split(",") if n.strip()]
 
     with tempfile.TemporaryDirectory(prefix="yolo_quant_") as tmp:

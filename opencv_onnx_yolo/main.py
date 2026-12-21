@@ -16,9 +16,9 @@ from src.recorder import DeferredVideoWriter
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="YOLO ONNX інференс у реальному часі через OpenCV cv2.dnn (камера / відео / фото / RTSP)"
+        description="YOLO / DETR ONNX інференс у реальному часі через OpenCV cv2.dnn (камера / відео / фото / RTSP)"
     )
-    parser.add_argument("--model", default="models/yolov8n.onnx", help="Шлях до .onnx моделі")
+    parser.add_argument("--model", default="models/yolo26m.onnx", help="Шлях до .onnx моделі")
     parser.add_argument(
         "--source",
         default="/dev/video0",
@@ -73,7 +73,7 @@ def parse_args() -> argparse.Namespace:
         "v — по вертикалі, both — поворот на 180°",
     )
     parser.add_argument("--conf", type=float, default=0.25, help="Поріг впевненості")
-    parser.add_argument("--iou", type=float, default=0.45, help="Поріг IoU для NMS")
+    parser.add_argument("--iou", type=float, default=0.45, help="Поріг IoU для NMS (DETR його не використовує)")
     parser.add_argument("--classes", default="config/coco80.names", help="Файл із назвами класів")
     parser.add_argument(
         "--threaded",
@@ -126,7 +126,7 @@ def main() -> None:
         raise SystemExit(1) from exc
 
     writer: Optional[DeferredVideoWriter] = None
-    window_title = f"YOLO ONNX ({cap.name} | {detector.runtime_name})"
+    window_title = f"{detector.model_path.stem} ({cap.name} | {detector.runtime_name})"
     show_window = not args.headless
 
     if show_window:
