@@ -1,0 +1,55 @@
+% Епіполярна площина. Редагувати: C1, C2, X; решта точок рахується сама.
+\begin{tikzpicture}[font=\small, scale=0.98]
+  \coordinate (C1) at (0,0);
+  \coordinate (C2) at (10,0.5);
+  \coordinate (X)  at (5.3,4.6);
+  % епіполі лежать на базі, проєкції точки на променях
+  \coordinate (e1) at ($(C1)!0.22!(C2)$);
+  \coordinate (e2) at ($(C2)!0.22!(C1)$);
+  \coordinate (x1) at ($(C1)!0.46!(X)$);
+  \coordinate (x2) at ($(C2)!0.46!(X)$);
+  % інші точки того самого променя C1--X та їхні проєкції
+  \coordinate (Xa) at ($(C1)!0.72!(X)$);
+  \coordinate (Xb) at ($(C1)!1.20!(X)$);
+  \coordinate (x2a) at (intersection of C2--Xa and e2--x2);
+  \coordinate (x2b) at (intersection of C2--Xb and e2--x2);
+  % кінці епіполярних ліній на площинах зображень
+  \coordinate (b1) at ($(e1)!-0.40!(x1)$);
+  \coordinate (t1) at ($(e1)!1.95!(x1)$);
+  \coordinate (b2) at ($(e2)!-0.40!(x2)$);
+  \coordinate (t2) at ($(e2)!1.95!(x2)$);
+  % епіполярна площина
+  \fill[accentblue!9] (C1) -- (X) -- (C2) -- cycle;
+  % площини зображень
+  \draw[black!55, fill=black!12, fill opacity=0.55]
+    ($(b1)+(-0.95,0.40)$) -- ($(b1)+(0.95,-0.40)$) --
+    ($(t1)+(0.95,-0.40)$) -- ($(t1)+(-0.95,0.40)$) -- cycle;
+  \draw[black!55, fill=black!12, fill opacity=0.55]
+    ($(b2)+(-0.95,-0.40)$) -- ($(b2)+(0.95,0.40)$) --
+    ($(t2)+(0.95,0.40)$) -- ($(t2)+(-0.95,-0.40)$) -- cycle;
+  % база та промені
+  \draw[thick] (C1) -- (C2);
+  \draw (C1) -- (Xb);
+  \draw (C2) -- (X);
+  \draw[black!50, dashed] (C2) -- (Xa) (C2) -- (Xb);
+  % епіполярні лінії
+  \draw[accentblue, very thick] (b1) -- (t1);
+  \draw[accentblue, very thick] (b2) -- (t2);
+  % точки
+  \foreach \p in {C1,C2,X,x1,x2} \fill (\p) circle (1.9pt);
+  \foreach \p in {Xa,Xb,x2a,x2b} \fill[black!50] (\p) circle (1.6pt);
+  \foreach \p in {e1,e2} \fill[red!75!black] (\p) circle (2.1pt);
+  % підписи
+  \node[anchor=north east] at (C1) {$C_1$};
+  \node[anchor=north west] at (C2) {$C_2$};
+  \node[anchor=south east] at (X) {$X$};
+  \node[anchor=north west, black!60] at (Xa) {$X'$};
+  \node[anchor=south east, black!60] at (Xb) {$X''$};
+  \node[anchor=south east] at (x1) {$\vp_1$};
+  \node[anchor=west, xshift=3pt] at (x2) {$\vp_2$};
+  \node[anchor=north west, red!75!black] at (e1) {$\ve_1$};
+  \node[anchor=north east, red!75!black] at (e2) {$\ve_2$};
+  \node[anchor=south, accentblue] at (t1) {$\vl_1$};
+  \node[anchor=south, accentblue] at (t2) {$\vl_2$};
+  \node[anchor=north, yshift=-3pt] at ($(C1)!0.5!(C2)$) {база};
+\end{tikzpicture}

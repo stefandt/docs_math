@@ -1,0 +1,35 @@
+% Вигляд епіполярних ліній для трьох рухів камери.
+% Редагувати: положення епіполя E у кожній панелі; \W, \Hh це розмір кадру.
+\begin{tikzpicture}[font=\small]
+  \def\W{4.0}\def\Hh{2.5}
+  % (а) рух уздовж осі x кадру
+  \begin{scope}
+    \foreach \y in {0.35,0.80,1.25,1.70,2.15} \draw[accentblue] (0,\y) -- (\W,\y);
+    \draw[thick] (0,0) rectangle (\W,\Hh);
+    \node[anchor=north, align=center] at (\W/2,-0.1) {(а) рух убік:\\епіполь у нескінченності};
+  \end{scope}
+  % (б) рух уперед
+  \begin{scope}[xshift=5.0cm]
+    \coordinate (E) at (2.15,1.35);
+    \begin{scope}
+      \clip (0,0) rectangle (\W,\Hh);
+      \foreach \a in {0,22.5,...,157.5} \draw[accentblue] ($(E)+(\a:6)$) -- ($(E)+(\a+180:6)$);
+    \end{scope}
+    \fill[red!75!black] (E) circle (2.2pt);
+    \draw[thick] (0,0) rectangle (\W,\Hh);
+    \node[anchor=north, align=center] at (\W/2,-0.1) {(б) рух уперед:\\епіполь у кадрі};
+  \end{scope}
+  % (в) рух навскіс
+  \begin{scope}[xshift=11.3cm]
+    \coordinate (E) at (-1.0,0.9);
+    \foreach \y in {-0.9,0.1,0.9,1.7,2.7,4.0}
+      \draw[black!35, dashed] (E) -- (intersection of E--{4,\y} and 0,0--0,1);
+    \begin{scope}
+      \clip (0,0) rectangle (\W,\Hh);
+      \foreach \y in {-0.9,0.1,0.9,1.7,2.7,4.0} \draw[accentblue] (E) -- (4,\y);
+    \end{scope}
+    \fill[red!75!black] (E) circle (2.2pt);
+    \draw[thick] (0,0) rectangle (\W,\Hh);
+    \node[anchor=north, align=center] at (\W/2,-0.1) {(в) рух навскіс:\\епіполь поза кадром};
+  \end{scope}
+\end{tikzpicture}

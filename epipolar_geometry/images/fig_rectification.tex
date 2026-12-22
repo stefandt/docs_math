@@ -1,0 +1,30 @@
+% Пара до та після ректифікації. Редагувати: епіполі EL, ER і висоти ліній.
+\begin{tikzpicture}[font=\small]
+  \def\W{3.3}\def\Hh{2.2}
+  \coordinate (EL) at (9.0,1.9);   % епіполь лівого кадру (праворуч від нього)
+  \coordinate (ER) at (-2.0,0.3);  % епіполь правого кадру (ліворуч від нього)
+  \begin{scope}
+    \clip (0,0) rectangle (\W,\Hh);
+    \foreach \y in {-0.35,0.25,0.85,1.45,2.05} \draw[accentblue] (EL) -- (0,\y);
+  \end{scope}
+  \draw[thick] (0,0) rectangle (\W,\Hh);
+  \begin{scope}[xshift=3.7cm]
+    \coordinate (ER) at (-6.0,0.3);
+    \begin{scope}
+      \clip (0,0) rectangle (\W,\Hh);
+      \foreach \y in {-0.35,0.35,1.05,1.75,2.45} \draw[accentblue] (ER) -- (\W,\y);
+    \end{scope}
+    \draw[thick] (0,0) rectangle (\W,\Hh);
+  \end{scope}
+  \draw[->, very thick] (7.35,1.1) -- node[above] {$H_1$, $H_2$} (8.75,1.1);
+  \begin{scope}[xshift=9.1cm]
+    \foreach \y in {0.30,0.70,1.10,1.50,1.90} \draw[accentblue] (0,\y) -- (7.0,\y);
+    \fill[white] (\W,-0.1) rectangle (3.7,2.3);
+    \draw[black!40, dashed] (\W,1.10) -- (3.7,1.10);
+    \draw[thick] (0,0) rectangle (\W,\Hh);
+    \draw[thick] (3.7,0) rectangle (7.0,\Hh);
+    \fill[red!75!black] (2.2,1.10) circle (2pt) (4.9,1.10) circle (2pt);
+  \end{scope}
+  \node[anchor=north] at (3.5,-0.1) {до: лінії нахилені};
+  \node[anchor=north] at (12.6,-0.1) {після: пара в одному рядку};
+\end{tikzpicture}

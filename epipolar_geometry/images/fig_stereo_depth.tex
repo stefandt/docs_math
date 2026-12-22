@@ -1,0 +1,23 @@
+% Глибина з диспаратності, вигляд зверху. Редагувати: \b (база), \f (фокус), X.
+\begin{tikzpicture}[font=\small]
+  \def\b{3.0}\def\f{1.3}\def\xx{4.5}\def\zz{4.6}
+  \coordinate (C1) at (0,0);
+  \coordinate (C2) at (\b,0);
+  \coordinate (X) at (\xx,\zz);
+  \draw[black!40, dashed] (C1) -- (0,\zz) (C2) -- (\b,\zz);
+  \draw[black!40, dashed] (0,\zz) -- (X);
+  \draw[thick, black!60] (-0.7,\f) -- (2.1,\f) (\b-0.7,\f) -- (\b+2.1,\f);
+  \draw[accentblue] (C1) -- (X) (C2) -- (X);
+  \coordinate (q1) at ({\xx*\f/\zz},\f);
+  \coordinate (q2) at ({\b+(\xx-\b)*\f/\zz},\f);
+  \draw[very thick, red!75!black] (0,\f) -- node[above, xshift=-2pt] {$x_1$} (q1);
+  \draw[very thick, red!75!black] (\b,\f) -- node[above, xshift=-2pt] {$x_2$} (q2);
+  \foreach \p in {C1,C2,X,q1,q2} \fill (\p) circle (1.7pt);
+  \draw[<->] (0,-0.55) -- node[below] {$b$} (\b,-0.55);
+  \draw[<->] (-1.1,0) -- node[left] {$f$} (-1.1,\f);
+  \draw[<->] (5.6,0) -- node[right] {$Z$} (5.6,\zz);
+  \draw[black!30] (C2) -- (5.6,0) (X) -- (5.6,\zz) (-1.1,0) -- (C1);
+  \node[anchor=north] at (C1) {$C_1$};
+  \node[anchor=north] at (C2) {$C_2$};
+  \node[anchor=south] at (X) {$X$};
+\end{tikzpicture}

@@ -1,0 +1,23 @@
+% Чотири розв'язки (R, t) у площині C1, C2, X. Камера: трикутник, що
+% розкривається в бік огляду. \h: висота точки. Перевірка: у (а) X = (2.25, h);
+% дзеркальний промінь другої камери у (в) дає X = (1.8, 0.8h).
+\begin{tikzpicture}[font=\small, scale=0.78,
+    cam/.pic={\draw[thick, fill=black!10] (0,0) -- (-0.32,0.55) -- (0.32,0.55) -- cycle; \fill (0,0) circle (1.6pt);}]
+  \def\h{2.6}
+  % #1 зсув панелі, #2 C2x, #3 кут другої камери, #4 X, #5 підпис
+  \newcommand{\panel}[5]{%
+    \begin{scope}[xshift=#1]
+      \draw[black!50, thick] (0,0) -- (#2,0);
+      \draw[accentblue] (0,0) -- (#4);
+      \draw[accentblue] (#2,0) -- (#4);
+      \pic at (0,0) {cam};
+      \pic[rotate=#3] at (#2,0) {cam};
+      \fill[red!75!black] (#4) circle (2.4pt);
+      \node[anchor=west, red!75!black] at (#4) {$X$};
+      \node[anchor=north, align=center] at (#2/2,-3.0) {#5};
+    \end{scope}}
+  \panel{0cm}{2}{0}{2.25,\h}{(а) перед обома}
+  \panel{7.4cm}{-2}{0}{-2.25,-\h}{(б) позаду обох}
+  \panel{9.6cm}{2}{180}{1.8,0.8*\h}{(в) позаду\\другої}
+  \panel{17.0cm}{-2}{180}{-1.8,-0.8*\h}{(г) позаду\\першої}
+\end{tikzpicture}
