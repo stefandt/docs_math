@@ -1,0 +1,33 @@
+% Епіполь тікає в нескінченність, коли камера стає перпендикулярною до бази.
+% Вигляд зверху, перша камера. \panel{зсув}{кут theta}{підпис}; \f це фокус.
+\begin{tikzpicture}[font=\small]
+  \def\f{1.0}
+  \newcommand{\panel}[4]{% зсув, theta, довжина бази на рисунку, підпис
+    \begin{scope}[xshift=#1]
+      \coordinate (C) at (0,0);
+      \coordinate (O) at ({90-#2}:\f);              % головна точка
+      \draw[thick] (-0.3,0) -- (#3,0);
+      \node[anchor=north] at ({0.5*#3},-0.02) {база};
+      \draw[black!45, dash dot] (C) -- ({90-#2}:1.75);
+      \draw[black!40, dashed] (C) -- (0,1.75);
+      % площина зображення
+      \draw[accentblue, very thick] ($(O)+({180-#2}:0.8)$) -- ($(O)+({-#2}:0.8)$);
+      \fill (C) circle (1.8pt) (O) circle (1.4pt);
+      \node[anchor=north] at (C) {$C_1$};
+      \ifdim #2pt>0pt
+        \coordinate (E) at ({\f/sin(#2)},0);
+        \draw[accentblue, dashed] (O) -- (E);
+        \fill[red!75!black] (E) circle (2.2pt);
+        \node[anchor=south west, red!75!black] at (E) {$\ve_1$};
+        \draw (0,1.45) arc[start angle=90, end angle={90-#2}, radius=1.45];
+        \node at ({90-#2/2}:1.72) {$\theta$};
+      \else
+        \draw[accentblue, dashed, ->] ($(O)+(0.8,0)$) -- (#3,\f);
+        \node[anchor=south east, red!75!black] at (#3,\f) {$\ve_1 \to \infty$};
+      \fi
+      \node[anchor=north] at ({0.5*#3},-0.55) {#4};
+    \end{scope}}
+  \panel{0cm}{45}{2.3}{(а) $\theta = 45^\circ$}
+  \panel{4.6cm}{18}{4.0}{(б) $\theta = 18^\circ$}
+  \panel{10.9cm}{0}{3.6}{(в) $\theta = 0$}
+\end{tikzpicture}
