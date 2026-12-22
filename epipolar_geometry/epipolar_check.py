@@ -260,6 +260,98 @@ def corner_matrix(rng):
         print(line)
 
 
+def kabsch(b1, b2):
+    """Поворот, що найкраще переводить одиничні напрями b1 у b2."""
+    U, _, Vt = np.linalg.svd(b2.T @ b1)
+    return U @ np.diag([1, 1, np.linalg.det(U @ Vt)]) @ Vt
+
+
+def two_groups(rng, trials=400, n=100, sigma=0.5):
+    """Два кроки (далекі: R, близькі: t) проти спільного уточнення."""
+    f = 800.0
+    R = rot([.1, 1, .2], np.radians(3))
+    t = -R @ np.array([.4, 0, .3])
+    td = t / np.linalg.norm(t)
+    unit = lambda a: a / np.linalg.norm(a, axis=1, keepdims=True)
+    angR = lambda A: np.degrees(np.arccos(np.clip((np.trace(A @ R.T) - 1) / 2, -1, 1)))
+    angt = lambda v: np.degrees(np.arccos(np.clip(abs(v @ td), -1, 1)))
+    print("== два кроки проти спільної оцінки, порівну близьких (3-10 м) і далеких")
+    for lo, hi in ((50, 200), (200, 1000), (2000, 10000)):
+        res = []
+        for _ in range(trials):
+            m = n // 2
+            Z = np.concatenate([rng.uniform(3, 10, m), rng.uniform(lo, hi, n - m)])
+            x1 = np.column_stack([rng.uniform(-.7, .7, n), rng.uniform(-.4, .4, n), np.ones(n)])
+            X2 = (R @ (x1 * Z[:, None]).T).T + t
+            x2 = X2 / X2[:, 2:]
+            a, b = x1.copy(), x2.copy()
+            a[:, :2] += rng.normal(size=(n, 2)) * sigma / f
+            b[:, :2] += rng.normal(size=(n, 2)) * sigma / f
+            R0 = kabsch(unit(a[m:]), unit(b[m:]))
+            t0 = np.linalg.svd(np.cross(a[:m] @ R0.T, b[:m]))[2][-1]
+            R1, t1 = refine_pose(R0, t0, a, b, 25)
+            res.append([angR(R0), angt(t0), angR(R1), angt(t1)])
+        print("далекі %d-%d м: два кроки R %.3f t %.2f | разом R %.3f t %.2f"
+              % (lo, hi, *np.median(res, axis=0)))
+
+
+def orientation(rng, trials=300):
+    """Кут за центром мас яскравості та 256 порівнянь (як в ORB), радіус 15."""
+    g = np.arange(-15, 16, dtype=float)
+    u, v = np.meshgrid(g, g)
+    disk = u ** 2 + v ** 2 <= 15 ** 2
+    pairs = rng.uniform(-10, 10, (256, 4))
+    ham = {k: [] for k in ("без", "з", "чужі")}
+    ang = []
+
+    def texture():
+        c, w, a = rng.uniform(-22, 22, (60, 2)), rng.uniform(2, 5, 60), rng.uniform(-60, 60, 60)
+        return lambda x, y: 120 + sum(
+            ai * np.exp(-((x - ci[0]) ** 2 + (y - ci[1]) ** 2) / (2 * wi ** 2))
+            for ci, wi, ai in zip(c, w, a))
+
+    def describe(L, turn):
+        I = L(u, v) + rng.normal(size=u.shape) * 2
+        th = np.arctan2((v * I)[disk].sum(), (u * I)[disk].sum())
+        out = []
+        for q in (0.0, th):
+            c, s_ = np.cos(q), np.sin(q)
+            P = [L(c * x - s_ * y, s_ * x + c * y) for x, y in
+                 ((pairs[:, 0], pairs[:, 1]), (pairs[:, 2], pairs[:, 3]))]
+            P = [p_ + rng.normal(size=256) * 2 for p_ in P]
+            out.append(P[0] < P[1])
+        return th, out
+
+    prev = None
+    for _ in range(trials):
+        L, al = texture(), rng.uniform(-np.pi, np.pi)
+        c, s_ = np.cos(al), np.sin(al)
+        Lr = lambda x, y: L(c * x + s_ * y, -s_ * x + c * y)     # знімок повернуто на al
+        t1, d1 = describe(L, 0)
+        t2, d2 = describe(Lr, al)
+        ang.append(np.degrees(abs((t2 - t1 - al + np.pi) % (2 * np.pi) - np.pi)))
+        ham["без"].append((d1[0] != d2[0]).sum())
+        ham["з"].append((d1[1] != d2[1]).sum())
+        if prev is not None:
+            ham["чужі"].append((d1[1] != prev).sum())
+        prev = d1[1]
+    print("== напрям околиці, довільний поворот: похибка кута, медіана %.2f град, 95%% %.2f"
+          % (np.median(ang), np.quantile(ang, .95)))
+    print("різних бітів з 256, медіана:", {k: float(np.median(x)) for k, x in ham.items()},
+          " 95%% з поворотом: %.0f" % np.quantile(ham["з"], .95))
+
+
+def axis_checks():
+    K = np.array([[800, 0, 640], [0, 800, 360], [0, 0, 1.0]])
+    a = np.array([.3, -.1, 1]) / np.linalg.norm([.3, -.1, 1])
+    R = rot(a, np.radians(35))
+    q = K @ a
+    h = K @ R @ np.linalg.inv(K) @ q
+    print("== нерухома точка повороту:", q / q[2], h / h[2])
+    p = np.radians(20)
+    print("поворот убік на 20 град, розтяг околиці: %.2f x %.2f" % (1 / np.cos(p) ** 2, 1 / np.cos(p)))
+
+
 if __name__ == "__main__":
     rng = np.random.default_rng(1)
     example()
@@ -267,3 +359,6 @@ if __name__ == "__main__":
     experiments(rng)
     corner_matrix(rng)
     near_far(rng)
+    two_groups(rng)
+    axis_checks()
+    orientation(rng)
