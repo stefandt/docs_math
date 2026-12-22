@@ -178,8 +178,92 @@ def experiments(rng):
         print(s, [int(np.ceil(np.log(.01) / np.log(1 - w ** s))) for w in (.8, .6, .5, .4)])
 
 
+def pose_residual(R, t, x1, x2):
+    """Помилка Сампсона для нормалізованих координат, рядок на пару."""
+    E = cross(t) @ R
+    l2, l1 = x1 @ E.T, x2 @ E
+    return (x2 * l2).sum(1) / np.sqrt((l2[:, :2] ** 2).sum(1) + (l1[:, :2] ** 2).sum(1))
+
+
+def refine_pose(R, t, x1, x2, iters=15):
+    """Гаусс-Ньютон з демпфуванням: 3 параметри повороту, 2 напряму зсуву."""
+    lam, r = 1e-3, pose_residual(R, t, x1, x2)
+    for _ in range(iters):
+        B = np.linalg.svd(t[None])[2][1:]            # базис, перпендикулярний до t
+        def step(d):
+            w = d[:3]
+            a = np.linalg.norm(w)
+            Rn = (rot(w, a) if a > 1e-15 else np.eye(3)) @ R
+            tn = t + d[3:] @ B
+            return Rn, tn / np.linalg.norm(tn)
+        h = 1e-6
+        J = np.column_stack([(pose_residual(*step(h * e), x1, x2) - r) / h for e in np.eye(5)])
+        H = J.T @ J
+        d = -np.linalg.solve(H + lam * np.diag(np.diag(H) + 1e-12), J.T @ r)
+        Rn, tn = step(d)
+        rn = pose_residual(Rn, tn, x1, x2)
+        if rn @ rn < r @ r:
+            R, t, r, lam = Rn, tn, rn, lam / 5
+        else:
+            lam *= 10
+    return R, t
+
+
+def near_far(rng, trials=400, n=100, sigma=0.5):
+    """Що дають близькі й далекі точки: рух уперед-убік 0.5 м, поворот 3 градуси."""
+    f = 800.0
+    R = rot([.1, 1, .2], np.radians(3))
+    C = np.array([.4, 0, .3])
+    t = -R @ C
+    td = t / np.linalg.norm(t)
+    print("== близькі та далекі точки, n = %d, шум %.1f px" % (n, sigma))
+    for name, share in (("близькі", 1.0), ("далекі", 0.0), ("порівну", 0.5)):
+        eR, et = [], []
+        for _ in range(trials):
+            m = int(round(share * n))
+            Z = np.concatenate([rng.uniform(3, 10, m), rng.uniform(200, 1000, n - m)])
+            x1 = np.column_stack([rng.uniform(-.7, .7, n), rng.uniform(-.4, .4, n), np.ones(n)])
+            X2 = (R @ (x1 * Z[:, None]).T).T + t
+            x2 = X2 / X2[:, 2:]
+            a, b = x1.copy(), x2.copy()
+            a[:, :2] += rng.normal(size=(n, 2)) * sigma / f
+            b[:, :2] += rng.normal(size=(n, 2)) * sigma / f
+            Rh, th = refine_pose(R, td, a, b)
+            eR.append(np.degrees(np.arccos(np.clip((np.trace(Rh @ R.T) - 1) / 2, -1, 1))))
+            et.append(np.degrees(np.arccos(np.clip(abs(th @ td), -1, 1))))
+        print("%-8s поворот, медіана %.4f град; напрям зсуву, медіана %.2f град"
+              % (name, np.median(eR), np.median(et)))
+    print("зсув точки від руху, f = 800, b = 0.2 м:",
+          {Z: round(800 * .2 / Z, 2) for Z in (2, 5, 20, 100, 500)},
+          " від повороту на 1 град: %.1f px" % (800 * np.tan(np.radians(1))))
+
+
+def corner_matrix(rng):
+    """Власні числа M для рівного місця, краю та кута; похибка положення."""
+    n, sig = 10, 2.0                                   # піввікно, шум яскравості
+    g = np.arange(-n - 1, n + 2, dtype=float)
+    u, v = np.meshgrid(g, g)
+    s = lambda z: 1 / (1 + np.exp(-1.7 * z))           # розмитий перепад
+    img = {"рівне": 100 + 0 * u, "край": 50 + 100 * s(u), "кут": 50 + 100 * s(u) * s(v)}
+    grad = lambda I: ((I[1:-1, 2:] - I[1:-1, :-2]) / 2, (I[2:, 1:-1] - I[:-2, 1:-1]) / 2)
+    print("== матриця M, вікно 21x21, перепад 100, шум %.0f" % sig)
+    for name, I in img.items():
+        gx, gy = grad(I)
+        M = np.array([[(gx * gx).sum(), (gx * gy).sum()], [(gx * gy).sum(), (gy * gy).sum()]])
+        mu = np.linalg.eigvalsh(M)[::-1]
+        line = "%-6s mu1 = %.0f  mu2 = %.0f" % (name, *mu)
+        if mu[1] > 1:
+            A = np.column_stack([gx.ravel(), gy.ravel()])
+            d = np.linalg.lstsq(A, rng.normal(size=(A.shape[0], 5000)) * sig, rcond=None)[0]
+            ev = np.linalg.eigh(M)[1][:, 0]
+            line += "  sigma/sqrt(mu2) = %.4f px, на моделі %.4f px" % (sig / np.sqrt(mu[1]), (ev @ d).std())
+        print(line)
+
+
 if __name__ == "__main__":
     rng = np.random.default_rng(1)
     example()
     identities(rng)
     experiments(rng)
+    corner_matrix(rng)
+    near_far(rng)

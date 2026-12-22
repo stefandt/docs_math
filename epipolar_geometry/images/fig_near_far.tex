@@ -1,0 +1,39 @@
+% Близька й далека точка при русі камери, вигляд зверху.
+% Редагувати: \b (база), \f (фокус), \zn, \zf (глибини), \xn, \xf (зсув убік).
+\begin{tikzpicture}[font=\small, scale=0.95]
+  \def\b{2.2}\def\f{0.9}\def\zn{2.6}\def\zf{7.6}\def\xn{1.9}\def\xf{-0.6}
+  \coordinate (C1) at (0,0);
+  \coordinate (C2) at (\b,0);
+  \coordinate (N) at (\xn,\zn);
+  \coordinate (F) at (\xf,\zf);
+  \draw[thick, ->] (C1) -- (C2);
+  \draw[black!55, thick] (-0.9,\f) -- (0.95,\f) (\b-0.95,\f) -- (\b+0.9,\f);
+  \draw[orange!80!black, thick] (C1) -- (N) -- (C2);
+  \draw[accentblue, thick] (C1) -- (F) -- (C2);
+  \foreach \c in {0,\b} {
+    \draw[black!40, dash dot] (\c,0) -- (\c,1.7);
+    \fill[orange!80!black] ({\c+(\xn-\c)*\f/\zn},\f) circle (2pt);
+    \fill[accentblue] ({\c+(\xf-\c)*\f/\zf},\f) circle (2pt);
+    \fill (\c,0) circle (2pt);
+  }
+  \fill[orange!80!black] (N) circle (2.4pt) node[anchor=west, xshift=2pt] {близька};
+  \fill[accentblue] (F) circle (2.4pt) node[anchor=west, xshift=2pt] {далека};
+  \node[anchor=north] at (C1) {$C_1$};
+  \node[anchor=north] at (C2) {$C_2$};
+  \node[anchor=north] at (0.5*\b,-0.05) {$b$};
+  % той самий рядок знімка до та після зсуву камери
+  \begin{scope}[xshift=6.6cm, yshift=3.6cm]
+    \def\k{2.1}\def\W{2.3}
+    \foreach \y/\c/\t in {2.0/0/{знімок 1}, 0/\b/{знімок 2}} {
+      \draw[thick] (-\W,\y) rectangle (\W,\y+0.75);
+      \node[anchor=west] at (\W+0.1,\y+0.375) {\t};
+      \fill[orange!80!black] ({\k*(\xn-\c)*\f/\zn},\y+0.375) circle (2.8pt);
+      \fill[accentblue] ({\k*(\xf-\c)*\f/\zf},\y+0.375) circle (2.8pt);
+    }
+    \draw[->, orange!80!black, densely dashed, thick]
+      ({\k*\xn*\f/\zn},2.2) -- ({\k*(\xn-\b)*\f/\zn},0.55);
+    \draw[->, accentblue, densely dashed, thick]
+      ({\k*\xf*\f/\zf},2.2) -- ({\k*(\xf-\b)*\f/\zf},0.55);
+    \node[anchor=north, align=center] at (0,-0.15) {близька точка зсунулася далеко,\\далека майже стоїть};
+  \end{scope}
+\end{tikzpicture}
