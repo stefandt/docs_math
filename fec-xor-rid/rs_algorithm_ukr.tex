@@ -541,6 +541,8 @@ $t$ & помилки: пакет зіпсований, але невідомо �
 %=====================================================================
 \appendix
 \renewcommand{\thesection}{\ifcase\value{section}\or A\or B\fi}
+% латинські назви якорів hyperref: інакше в .out потрапляє \CYRA, і старі версії TeX дають помилку
+\makeatletter\@ifundefined{theHsection}{}{\renewcommand{\theHsection}{appendix.\arabic{section}}}\makeatother
 \section{Многочлени для \texorpdfstring{$\GF(2^8)$}{GF(2\textasciicircum 8)}}\label{app:poly}
 
 \textbf{Примітивні (16):} \texttt{0x11D}, \texttt{0x12B}, \texttt{0x12D}, \texttt{0x14D}, \texttt{0x15F}, \texttt{0x163}, \texttt{0x165}, \texttt{0x169}, \texttt{0x171}, \texttt{0x187}, \texttt{0x18D}, \texttt{0x1A9}, \texttt{0x1C3}, \texttt{0x1CF}, \texttt{0x1E7}, \texttt{0x1F5}.
