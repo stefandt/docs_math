@@ -23,6 +23,7 @@
 \pgfplotsset{compat=1.16}
 \usepackage[most]{tcolorbox}
 \usepackage[hidelinks]{hyperref}
+\usepackage{bookmark}% закладки без файлу .out: старий .out більше не заважає
 
 \setlist{itemsep=2pt,topsep=4pt}
 \setlength{\parindent}{0pt}
@@ -137,16 +138,55 @@ a\x b=\text{побітовий XOR},\qquad a\cdot b=a(z)\,b(z)\bmod g(z).
 \end{equation}
 Це поле позначають $\GF(2^8)$. Додавання збігається з відніманням: $a\x a=0$.
 
-\textbf{Просте множення.} $3\cdot7=(z+1)(z^2+z+1)=z^3+1=9$: однакові степені скоротилися.
+\textbf{Як множити.} Це звичайне множення в стовпчик, але без переносів, а потім остача від ділення на $g$:
+\begin{enumerate}
+\item Зсунути $a$ на номер кожного одиничного біта $b$ і скласти ці зсуви через XOR.
+\item Якщо результат не вміщується у 8 бітів, поділити його в стовпчик на $g$ і взяти остачу. Віднімання в цьому діленні~--- теж XOR.
+\end{enumerate}
+Переносів немає, бо біти~--- це коефіцієнти при різних степенях $z$, а не розряди числа: $z^2+z^2=0$, а не $z^3$.
 
-\textbf{Множення з остачею.} Щоб обчислити $\mathtt{0x57}\cdot\mathtt{0x13}$, розкладемо $\mathtt{0x13}=\mathtt{0x10}\x\mathtt{2}\x\mathtt{1}$ і будемо послідовно множити $\mathtt{0x57}$ на 2. Множення на 2~--- це зсув ліворуч, а якщо вийшло 9 бітів, додаємо $\mathtt{0x11D}$:
-\[
-\begin{array}{l|ccccc}
-\text{множник}&\mathtt{1}&\mathtt{2}&\mathtt{4}&\mathtt{8}&\mathtt{0x10}\\\hline
-\mathtt{0x57}\cdot\text{множник}&\mathtt{0x57}&\mathtt{0xAE}&\mathtt{0x41}&\mathtt{0x82}&\mathtt{0x19}
-\end{array}
-\qquad \mathtt{0x57}\x\mathtt{0xAE}\x\mathtt{0x19}=\mathtt{0xE0}.
-\]
+\textbf{Короткий приклад.} $3\cdot7=(z+1)(z^2+z+1)=z^3+1=9$: однакові степені скоротилися. Результат має 4 біти, ділити не треба.
+
+\textbf{Повний приклад:} $\mathtt{0x57}\cdot\mathtt{0x13}$, де $\mathtt{0x57}=1010111$, $\mathtt{0x13}=10011$ (одиниці в розрядах 0, 1 і 4).
+
+\begin{center}
+\begin{minipage}[t]{0.47\linewidth}\centering
+Крок 1: зсуви та XOR\\[4pt]
+$\begin{array}{r@{\quad}l}
+\mathtt{1010111}&a\ll0\\
+\mathtt{10101110}&a\ll1\\
+\x\;\mathtt{10101110000}&a\ll4\\\hline
+\mathtt{10110001001}&=\mathtt{0x589}
+\end{array}$
+\end{minipage}\hfill
+\begin{minipage}[t]{0.47\linewidth}\centering
+Крок 2: остача від ділення на $g$\\[4pt]
+$\begin{array}{r@{\quad}l}
+\mathtt{10110001001}&\text{11 бітів}\\
+\x\;\mathtt{10001110100}&g\ll2\\\hline
+\mathtt{111111101}&\text{9 бітів}\\
+\x\;\mathtt{100011101}&g\ll0\\\hline
+\mathtt{11100000}&=\mathtt{0xE0}
+\end{array}$
+\end{minipage}
+\end{center}
+
+Отже, $\mathtt{0x57}\cdot\mathtt{0x13}=\mathtt{0xE0}$. Звичайне множення з переносами дало б на кроці 1 інше число, $\mathtt{0x675}$. Ділити простіше, ніж звичайні числа: порівнювати нічого не треба, досить щоразу ставити $g$ під старший одиничний біт, доки результат не вміститься у 8 бітів.
+
+\textbf{У програмі обидва кроки поєднують.} Остачу можна брати після кожного зсуву, і тоді число ніколи не довше за 9 бітів:
+
+\begin{minipage}{\linewidth}
+\begin{verbatim}
+mul(a, b):
+  r = 0
+  while b != 0:
+    if b & 1:     r = r ^ a        # додати складник
+    a = a << 1                     # наступний зсув
+    if a & 0x100: a = a ^ 0x11D    # 9 бітів: відняти g
+    b = b >> 1
+  return r
+\end{verbatim}
+\end{minipage}
 
 \subsection{Як обирають \texorpdfstring{$g(z)$}{g(z)}}
 Многочлен обирає автор стандарту або розробник, один раз для всього формату.
